@@ -2053,7 +2053,7 @@ function buildStoreZip(entries: { name: string; data: Buffer }[]): Buffer {
 app.get('/api/tv-app/qr', async (req, res) => {
   const text = typeof req.query.text === 'string' && req.query.text.trim()
     ? req.query.text.trim().slice(0, 500)
-    : 'https://ais-pre-sb44glebnsrpnjuzkiift7-280342665303.us-east1.run.app/?tab=tv';
+    : 'https://lohan-consulta.onrender.com/?tab=tv&controle=DIRETO';
   try {
     const pngBuf = await QRCode.toBuffer(text, {
       width: 220,
@@ -2068,15 +2068,52 @@ app.get('/api/tv-app/qr', async (req, res) => {
   }
 });
 
-app.get('/tv-app', (req, res) => {
+function isSmartTVUserAgent(userAgent: string): boolean {
+  const ua = (userAgent || '').toLowerCase();
+  return (
+    ua.includes('tizen') ||
+    ua.includes('smart-tv') ||
+    ua.includes('smarttv') ||
+    ua.includes('web0s') ||
+    ua.includes('webos') ||
+    ua.includes('netcast') ||
+    ua.includes('vidaa') ||
+    ua.includes('hbbtv')
+  );
+}
+
+app.get(['/', '/tv', '/tv/'], (req, res, next) => {
+  const ua = req.get('user-agent') || '';
+  if (
+    isSmartTVUserAgent(ua) &&
+    req.query.mobile !== '1' &&
+    typeof req.query.controle !== 'string'
+  ) {
+    const rawRoom =
+      typeof req.query.tv === 'string'
+        ? req.query.tv
+        : typeof req.query.room === 'string'
+        ? req.query.room
+        : DEFAULT_TV_ROOM;
+    const room = normalizeRoomCode(rawRoom);
+    res.redirect(302, `/tv-app?tv=${encodeURIComponent(room)}`);
+    return;
+  }
+  next();
+});
+
+app.get(['/tv-app', '/tv-app/'], (req, res) => {
   const rawRoom = typeof req.query.tv === 'string'
     ? req.query.tv
     : typeof req.query.room === 'string'
     ? req.query.room
     : DEFAULT_TV_ROOM;
   const initialRoom = normalizeRoomCode(rawRoom);
-  const host = req.get('host') || 'ais-pre-sb44glebnsrpnjuzkiift7-280342665303.us-east1.run.app';
-  const publicHost = host.startsWith('ais-dev-') ? host.replace(/^ais-dev-/, 'ais-pre-') : host;
+  const host = req.get('host') || 'lohan-consulta.onrender.com';
+  const publicHost =
+    host.startsWith('ais-dev-') || host.startsWith('ais-pre-')
+      ? 'lohan-consulta.onrender.com'
+      : host;
   const proto = req.headers['x-forwarded-proto'] === 'http' ? 'http' : 'https';
   const publicOrigin = `${proto}://${publicHost}`;
 
@@ -2087,7 +2124,12 @@ app.get('/tv-app', (req, res) => {
 
 app.get('/api/tv-app/samsung-tizen-zip', (req, res) => {
   const rawOrigin = typeof req.query.origin === 'string' ? req.query.origin.trim() : '';
-  let targetOrigin = `https://${req.get('host') || 'ais-pre-sb44glebnsrpnjuzkiift7-280342665303.us-east1.run.app'}`;
+  const reqHost = req.get('host') || 'lohan-consulta.onrender.com';
+  const fallbackHost =
+    reqHost.startsWith('ais-dev-') || reqHost.startsWith('ais-pre-')
+      ? 'lohan-consulta.onrender.com'
+      : reqHost;
+  let targetOrigin = `https://${fallbackHost}`;
   if (rawOrigin.startsWith('https://') || rawOrigin.startsWith('http://')) {
     try {
       targetOrigin = new URL(rawOrigin).origin;

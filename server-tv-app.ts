@@ -12,8 +12,14 @@ function escapeHtmlAttr(value: string): string {
 }
 
 export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
-  const safeRoom = escapeHtmlAttr(options.initialRoom || 'DIRETO');
-  const safeOrigin = escapeHtmlAttr(options.publicOrigin || '');
+  const rawRoom = options.initialRoom || 'DIRETO';
+  const rawOrigin = options.publicOrigin || 'https://lohan-consulta.onrender.com';
+  const safeRoom = escapeHtmlAttr(rawRoom);
+  const safeOrigin = escapeHtmlAttr(rawOrigin);
+  const initialControllerUrl = `${rawOrigin}/?tab=tv&controle=${encodeURIComponent(rawRoom)}`;
+  const initialQrSrc = escapeHtmlAttr(
+    `/api/tv-app/qr?text=${encodeURIComponent(initialControllerUrl)}`
+  );
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -99,6 +105,7 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
     .tv-btn {
       min-height: 46px;
       padding: 10px 18px;
+      margin: 4px;
       border-radius: 12px;
       border: 2px solid #3B766C;
       background-color: #1C4740;
@@ -218,9 +225,10 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
       gap: 16px;
     }
     .caa-card {
-      width: 23.5%;
+      width: 23%;
       min-width: 180px;
       min-height: 155px;
+      margin: 6px;
       border-radius: 20px;
       border: 3px solid #9AC7BD;
       background-color: #EAF3F1;
@@ -264,6 +272,7 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
     .routine-box {
       flex: 1;
       min-width: 280px;
+      margin: 8px;
       background-color: #FFFFFF;
       color: #182422;
       border-radius: 22px;
@@ -405,7 +414,7 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
       </div>
 
       <div class="tv-qr-card">
-        <img id="tvQrImg" alt="QR Code para parear celular" src="" />
+        <img id="tvQrImg" alt="QR Code para parear celular" width="180" height="180" src="${initialQrSrc}" />
         <div class="tv-qr-caption">Ler com a c&acirc;mera do celular</div>
       </div>
     </div>

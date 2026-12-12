@@ -439,8 +439,33 @@ function AppContent({
     saveAttendantHistory(attendantHistory);
   }, [attendantHistory]);
 
-  // Se o app foi aberto na TV via Google Cast / Presentation API (em qualquer programação), entra direto como receptor da TV
+  // Redireciona Smart TVs (Samsung Tizen, LG webOS, etc.) direto para o receptor leve /tv-app (CSS clássico 100% compatível)
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ua = (navigator.userAgent || '').toLowerCase();
+    const isLegacySmartTv =
+      ua.includes('tizen') ||
+      ua.includes('smart-tv') ||
+      ua.includes('smarttv') ||
+      ua.includes('web0s') ||
+      ua.includes('webos') ||
+      ua.includes('netcast') ||
+      ua.includes('vidaa') ||
+      ua.includes('hbbtv');
+    const params = new URLSearchParams(window.location.search);
+    if (
+      isLegacySmartTv &&
+      !window.location.pathname.startsWith('/tv-app') &&
+      params.get('mobile') !== '1' &&
+      !params.has('controle')
+    ) {
+      const targetRoom = normalizeTVRoomCode(
+        params.get('tv') || params.get('room') || tvReceiverRoom || DEFAULT_TV_ROOM
+      );
+      window.location.replace(`/tv-app?tv=${encodeURIComponent(targetRoom)}`);
+      return;
+    }
+
     const nav = navigator as Navigator & {
       presentation?: {
         receiver?: {
@@ -451,7 +476,7 @@ function AppContent({
     if (nav.presentation?.receiver) {
       setTvReceiverRoom((curr) => curr || DEFAULT_TV_ROOM);
     }
-  }, []);
+  }, [tvReceiverRoom]);
 
   const isSignedIn = Boolean(user);
 
