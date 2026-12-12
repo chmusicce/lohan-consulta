@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Mic,
+  MicOff,
   Square,
   Send,
   X,
@@ -150,10 +151,15 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
   const [micLevel, setMicLevel] = useState(0);
   const [liveTranscript, setLiveTranscript] = useState('');
 
-  // Câmera ao vivo do celular
+  // Câmera ao vivo do celular + escuta automática sem apertar nada
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [handsFreeListening, setHandsFreeListening] = useState(true);
+  const [handsFreeStatus, setHandsFreeStatus] = useState<
+    'idle' | 'listening' | 'paused_speaking' | 'sending' | 'unsupported'
+  >('idle');
+  const [handsFreeDraft, setHandsFreeDraft] = useState('');
 
   // Transmissão ao vivo para TV + ciclo de repetição
   const [castToTV, setCastToTV] = useState(true);
@@ -190,6 +196,11 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const prevCameraFrameRef = useRef<string | undefined>(undefined);
+  const handsFreeRecRef = useRef<{ stop: () => void; abort?: () => void } | null>(null);
+  const handsFreeSilenceTimerRef = useRef<number | null>(null);
+  const handsFreeRestartTimerRef = useRef<number | null>(null);
+  const handsFreeTranscriptRef = useRef<string>('');
 
   const {
     playExplanation,
@@ -287,6 +298,39 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
       }
     }
   }, [cameraActive]);
+
+  // Captura periódica de quadro anterior (~4s) para o especialista comparar evolução comportamental em tempo real
+  useEffect(() => {
+    if (!open || !cameraActive) {
+      prevCameraFrameRef.current = undefined;
+      return;
+    }
+    const grabBaseline = () => {
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      try {
+        const scale = Math.min(1, 640 / video.videoWidth);
+        const w = Math.max(1, Math.round(video.videoWidth * scale));
+        const h = Math.max(1, Math.round(video.videoHeight * scale));
+        const canvas = captureCanvasRef.current || document.createElement('canvas');
+        captureCanvasRef.current = canvas;
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, w, h);
+        prevCameraFrameRef.current = canvas.toDataURL('image/jpeg', 0.74);
+      } catch {
+        // Ignora erro pontual de frame
+      }
+    };
+    const firstId = window.setTimeout(grabBaseline, 1800);
+    const intervalId = window.setInterval(grabBaseline, 4200);
+    return () => {
+      window.clearTimeout(firstId);
+      window.clearInterval(intervalId);
+    };
+  }, [open, cameraActive]);
 
   const captureCameraFrame = useCallback(
     (maxWidth = 640, quality = 0.78): string | undefined => {
@@ -555,6 +599,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
       modeOverride?: AttendantSelectionMode;
       isRepeat?: boolean;
       forceCameraSnapshot?: boolean;
+      isHandsFree?: boolean;
     }) => {
       const modeToSend = params.modeOverride ?? selectedMode;
       const autoHandoffForRequest = modeToSend === 'auto' ? true : allowAutoHandoff;
@@ -573,10 +618,14 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
         }
 
         const capturedCameraImage = cameraActive
-          ? captureCameraFrame(640, 0.78)
+          ? captureCameraFrame(800, 0.84)
           : undefined;
+        const previousCameraImage =
+          cameraActive && prevCameraFrameRef.current && prevCameraFrameRef.current !== capturedCameraImage
+            ? prevCameraFrameRef.current
+            : undefined;
         const tvPreviewThumb = cameraActive
-          ? captureCameraFrame(320, 0.55)
+          ? captureCameraFrame(360, 0.62)
           : undefined;
 
         const previousEvaluations = messages
@@ -601,14 +650,16 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
             questionText:
               params.question ||
               (params.isRepeat
-                ? `Repetir sessão (ciclo #${nextCycle}): o paciente ainda não está totalmente calmo. Observe e ajude a acalmar.`
+                ? `Repetir sessão (ciclo #${nextCycle}): o paciente ainda não está totalmente calmo. Observe atentamente cada comportamento e ajude a acalmar.`
                 : params.forceCameraSnapshot
-                ? 'Avaliar o paciente agora pela câmera ao vivo e comparar com as consultas anteriores.'
+                ? 'Observar o máximo de comportamento do paciente agora pela câmera ao vivo e comparar com os momentos anteriores.'
                 : ''),
             audioData,
             audioMimeType,
             imageData: capturedCameraImage,
+            previousImageData: previousCameraImage,
             imageMimeType: capturedCameraImage ? 'image/jpeg' : undefined,
+            isHandsFree: Boolean(params.isHandsFree),
             sessionCycle: nextCycle,
             isRepeatSession: Boolean(params.isRepeat),
             previousEvaluations,
@@ -622,6 +673,9 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
             })),
           }),
         });
+        if (capturedCameraImage) {
+          prevCameraFrameRef.current = capturedCameraImage;
+        }
 
         const data = await response.json();
         if (!response.ok) {
@@ -842,6 +896,194 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     concludedIds,
     isThinking,
     isRecording,
+    playerStatus,
+    sendToAttendant,
+  ]);
+
+  // Escuta automática contínua sem apertar nada durante a consulta online pela câmera
+  useEffect(() => {
+    const clearHandsFreeResources = () => {
+      if (handsFreeSilenceTimerRef.current !== null) {
+        window.clearTimeout(handsFreeSilenceTimerRef.current);
+        handsFreeSilenceTimerRef.current = null;
+      }
+      if (handsFreeRestartTimerRef.current !== null) {
+        window.clearTimeout(handsFreeRestartTimerRef.current);
+        handsFreeRestartTimerRef.current = null;
+      }
+      if (handsFreeRecRef.current) {
+        try {
+          if (handsFreeRecRef.current.abort) {
+            handsFreeRecRef.current.abort();
+          } else {
+            handsFreeRecRef.current.stop();
+          }
+        } catch {
+          // Ignore
+        }
+        handsFreeRecRef.current = null;
+      }
+    };
+
+    if (!open || !cameraActive || !handsFreeListening || isRecording) {
+      clearHandsFreeResources();
+      setHandsFreeStatus('idle');
+      setHandsFreeDraft('');
+      handsFreeTranscriptRef.current = '';
+      return;
+    }
+
+    if (isThinking) {
+      clearHandsFreeResources();
+      setHandsFreeStatus('sending');
+      return;
+    }
+
+    if (playerStatus === 'playing' || playerStatus === 'loading') {
+      clearHandsFreeResources();
+      setHandsFreeStatus('paused_speaking');
+      setHandsFreeDraft('');
+      handsFreeTranscriptRef.current = '';
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult:
+          | ((ev: { results: ArrayLike<{ 0?: { transcript?: string } }> }) => void)
+          | null;
+        onerror: ((ev: { error?: string }) => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+        abort?: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult:
+          | ((ev: { results: ArrayLike<{ 0?: { transcript?: string } }> }) => void)
+          | null;
+        onerror: ((ev: { error?: string }) => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+        abort?: () => void;
+      };
+    };
+
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setHandsFreeStatus('unsupported');
+      return;
+    }
+
+    let cancelled = false;
+
+    const startListeningCycle = () => {
+      if (cancelled) return;
+      clearHandsFreeResources();
+      handsFreeTranscriptRef.current = '';
+      setHandsFreeDraft('');
+
+      try {
+        const rec = new SpeechRec();
+        rec.lang = 'pt-BR';
+        rec.interimResults = true;
+        rec.continuous = true;
+
+        rec.onresult = (ev) => {
+          if (cancelled) return;
+          let combined = '';
+          for (let i = 0; i < ev.results.length; i++) {
+            const part = ev.results[i]?.[0]?.transcript;
+            if (part) combined += (combined ? ' ' : '') + part;
+          }
+          const clean = combined.trim();
+          handsFreeTranscriptRef.current = clean;
+          setHandsFreeDraft(clean);
+
+          if (handsFreeSilenceTimerRef.current !== null) {
+            window.clearTimeout(handsFreeSilenceTimerRef.current);
+          }
+
+          if (clean.length >= 2) {
+            handsFreeSilenceTimerRef.current = window.setTimeout(() => {
+              if (cancelled) return;
+              const finalSpoken = handsFreeTranscriptRef.current.trim();
+              if (finalSpoken.length < 2) return;
+              cancelled = true;
+              clearHandsFreeResources();
+              setHandsFreeDraft('');
+              handsFreeTranscriptRef.current = '';
+              setHandsFreeStatus('sending');
+              void sendToAttendant({
+                question: finalSpoken,
+                isHandsFree: true,
+              });
+            }, 1450);
+          }
+        };
+
+        rec.onerror = (ev) => {
+          if (cancelled) return;
+          const code = ev?.error || '';
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            setHandsFreeListening(false);
+            setHandsFreeStatus('idle');
+            setError(
+              'Permita o microfone no navegador para o especialista ouvir suas respostas automaticamente.'
+            );
+          }
+        };
+
+        rec.onend = () => {
+          if (cancelled) return;
+          const pendingText = handsFreeTranscriptRef.current.trim();
+          if (pendingText.length >= 2) {
+            cancelled = true;
+            clearHandsFreeResources();
+            setHandsFreeDraft('');
+            handsFreeTranscriptRef.current = '';
+            setHandsFreeStatus('sending');
+            void sendToAttendant({
+              question: pendingText,
+              isHandsFree: true,
+            });
+            return;
+          }
+          handsFreeRestartTimerRef.current = window.setTimeout(() => {
+            if (!cancelled) {
+              startListeningCycle();
+            }
+          }, 550);
+        };
+
+        rec.start();
+        handsFreeRecRef.current = rec;
+        setHandsFreeStatus('listening');
+      } catch {
+        setHandsFreeStatus('unsupported');
+      }
+    };
+
+    // Pausa curta (750ms) após o fim da fala do especialista para evitar eco da TV/celular
+    handsFreeRestartTimerRef.current = window.setTimeout(startListeningCycle, 750);
+
+    return () => {
+      cancelled = true;
+      clearHandsFreeResources();
+    };
+  }, [
+    open,
+    cameraActive,
+    handsFreeListening,
+    isRecording,
+    isThinking,
     playerStatus,
     sendToAttendant,
   ]);
@@ -1249,6 +1491,38 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                   )}
                 </button>
 
+                {cameraActive && (
+                  <button
+                    type="button"
+                    onClick={() => setHandsFreeListening((v) => !v)}
+                    className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      handsFreeListening
+                        ? 'bg-[#1D5248] border-[#6EE7B7] text-[#A7F3D0]'
+                        : 'bg-white/10 border-white/25 text-white'
+                    }`}
+                  >
+                    {handsFreeListening ? (
+                      <>
+                        <Mic className="w-4 h-4 shrink-0" />
+                        <span>
+                          {handsFreeStatus === 'listening'
+                            ? 'Ouvindo sem apertar nada'
+                            : handsFreeStatus === 'paused_speaking'
+                            ? 'Escuta auto (pausada na fala)'
+                            : handsFreeStatus === 'sending'
+                            ? 'Respondendo...'
+                            : 'Escuta automática: Ligada'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <MicOff className="w-4 h-4 shrink-0" />
+                        <span>Escuta automática: Pausada</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1333,6 +1607,32 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                   </button>
                 )}
               </div>
+
+              {cameraActive && handsFreeListening && (
+                <div className="mt-1.5 rounded-xl bg-[#133832] border border-[#6EE7B7]/45 px-3 py-2 text-xs text-[#D7F7EC]">
+                  {handsFreeDraft ? (
+                    <span>
+                      <strong className="text-[#F4C983]">Ouvindo você ao vivo:</strong> “{handsFreeDraft}”
+                    </span>
+                  ) : handsFreeStatus === 'listening' ? (
+                    <span>
+                      <strong className="text-[#8EE0C7]">Consulta online livre ativa:</strong> pode responder falando normalmente sem apertar nenhum botão — o especialista está observando o comportamento pela câmera e ouvindo você.
+                    </span>
+                  ) : handsFreeStatus === 'paused_speaking' ? (
+                    <span>
+                      Microfone pausado automaticamente enquanto o especialista fala — volta a ouvir sozinho assim que terminar.
+                    </span>
+                  ) : handsFreeStatus === 'sending' ? (
+                    <span>
+                      Analisando sua resposta e o comportamento observado pela câmera...
+                    </span>
+                  ) : handsFreeStatus === 'unsupported' ? (
+                    <span>
+                      Seu navegador não suporta escuta automática contínua; use o botão do microfone abaixo.
+                    </span>
+                  ) : null}
+                </div>
+              )}
 
               {handoffNotice && (
                 <div className="text-xs font-semibold text-[#A7F3D0] inline-flex items-center gap-1.5">

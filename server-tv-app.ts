@@ -324,10 +324,123 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
       background-color: #13332E;
       border: 3px solid #F4C983;
       border-radius: 24px;
-      padding: 26px;
+      padding: 24px;
+    }
+    .consult-layout {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      -webkit-align-items: flex-start;
+      align-items: flex-start;
+      gap: 24px;
+    }
+    .consult-visual-col {
+      width: 310px;
+      flex-shrink: 0;
+      margin-right: 16px;
+      margin-bottom: 12px;
+    }
+    .consult-avatar-frame {
+      position: relative;
+      width: 300px;
+      height: 340px;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 4px solid #F4C983;
+      background-color: #0B1F1C;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+    .consult-avatar-frame.speaking {
+      border-color: #8EE0C7;
+      box-shadow: 0 0 0 4px rgba(142, 224, 199, 0.45), 0 0 32px rgba(244, 201, 131, 0.45);
+    }
+    .consult-avatar-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      -webkit-animation: tvBreathe 6.5s ease-in-out infinite;
+      animation: tvBreathe 6.5s ease-in-out infinite;
+    }
+    .consult-avatar-frame.speaking .consult-avatar-img {
+      -webkit-animation: tvSpeakMotion 1.1s ease-in-out infinite;
+      animation: tvSpeakMotion 1.1s ease-in-out infinite;
+    }
+    .consult-live-pill {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background-color: rgba(13, 33, 30, 0.88);
+      border: 1px solid #8EE0C7;
+      color: #8EE0C7;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    .consult-wave-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 52px;
+      background: linear-gradient(to top, rgba(9, 24, 21, 0.94), rgba(9, 24, 21, 0));
+      display: none;
+      -webkit-align-items: flex-end;
+      align-items: flex-end;
+      -webkit-justify-content: center;
+      justify-content: center;
+      padding-bottom: 12px;
+    }
+    .consult-avatar-frame.speaking .consult-wave-bar {
+      display: -webkit-flex;
+      display: flex;
+    }
+    .consult-wave-dot {
+      width: 7px;
+      height: 12px;
+      margin: 0 4px;
+      border-radius: 4px;
+      background-color: #F4C983;
+      -webkit-animation: tvWave 0.7s ease-in-out infinite;
+      animation: tvWave 0.7s ease-in-out infinite;
+    }
+    .consult-wave-dot.d2 { -webkit-animation-delay: 0.14s; animation-delay: 0.14s; }
+    .consult-wave-dot.d3 { -webkit-animation-delay: 0.28s; animation-delay: 0.28s; }
+    .consult-wave-dot.d4 { -webkit-animation-delay: 0.42s; animation-delay: 0.42s; }
+    .consult-wave-dot.d5 { -webkit-animation-delay: 0.56s; animation-delay: 0.56s; }
+    .consult-cam-frame {
+      width: 300px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid #8EE0C7;
+      background-color: #091815;
+    }
+    .consult-cam-label {
+      background-color: #16443C;
+      color: #8EE0C7;
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 0.6px;
+      padding: 6px 10px;
+      text-transform: uppercase;
+    }
+    .consult-cam-img {
+      display: block;
+      width: 100%;
+      height: 168px;
+      object-fit: cover;
+      background-color: #000000;
+    }
+    .consult-text-col {
+      flex: 1;
+      min-width: 320px;
     }
     .consult-spec {
-      font-size: 26px;
+      font-size: 28px;
       font-weight: bold;
       color: #F4C983;
       margin-bottom: 8px;
@@ -340,7 +453,16 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
       color: #8EE0C7;
       font-size: 15px;
       font-weight: bold;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
+    }
+    .consult-cue {
+      background-color: #F4C983;
+      color: #182422;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 22px;
+      font-weight: bold;
+      margin-bottom: 14px;
     }
     .consult-speech {
       background-color: #FFFFFF;
@@ -350,7 +472,17 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
       font-size: 28px;
       font-weight: bold;
       line-height: 1.35;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
+    }
+    .consult-obs {
+      background-color: #112D28;
+      border: 1px solid #8EE0C7;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 17px;
+      color: #B9F2E0;
+      line-height: 1.4;
+      margin-bottom: 12px;
     }
     .consult-guide {
       background-color: #0B1F1C;
@@ -361,9 +493,35 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
       color: #D9ECE8;
       line-height: 1.45;
     }
+    @-webkit-keyframes tvBreathe {
+      0%, 100% { -webkit-transform: scale(1.01); transform: scale(1.01); }
+      50% { -webkit-transform: scale(1.04); transform: scale(1.04); }
+    }
+    @keyframes tvBreathe {
+      0%, 100% { transform: scale(1.01); }
+      50% { transform: scale(1.04); }
+    }
+    @-webkit-keyframes tvSpeakMotion {
+      0%, 100% { -webkit-transform: scale(1.03) translateY(0px); transform: scale(1.03) translateY(0px); }
+      50% { -webkit-transform: scale(1.06) translateY(-3px); transform: scale(1.06) translateY(-3px); }
+    }
+    @keyframes tvSpeakMotion {
+      0%, 100% { transform: scale(1.03) translateY(0px); }
+      50% { transform: scale(1.06) translateY(-3px); }
+    }
+    @-webkit-keyframes tvWave {
+      0%, 100% { height: 10px; }
+      50% { height: 30px; }
+    }
+    @keyframes tvWave {
+      0%, 100% { height: 10px; }
+      50% { height: 30px; }
+    }
     @media (max-width: 780px) {
       .caa-card { width: 47%; }
       .tv-title { font-size: 18px; }
+      .consult-visual-col { width: 100%; margin-right: 0; }
+      .consult-avatar-frame, .consult-cam-frame { width: 100%; max-width: 320px; }
     }
   </style>
 </head>
@@ -634,10 +792,44 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
         return (m < 10 ? "0" + m : String(m)) + ":" + (r < 10 ? "0" + r : String(r));
       }
 
+      var isTvSpeakingNow = false;
+      var lastRenderedConsultKey = "";
+
+      function syncAvatarSpeakingUI() {
+        var frame = document.getElementById("tvConsultAvatarFrame");
+        var pill = document.getElementById("tvConsultLivePill");
+        if (frame) {
+          frame.className = isTvSpeakingNow ? "consult-avatar-frame speaking" : "consult-avatar-frame";
+        }
+        if (pill) {
+          pill.textContent = isTvSpeakingNow ? "FALANDO AO VIVO" : "OBSERVANDO AO VIVO";
+        }
+      }
+
+      if (elAudio) {
+        elAudio.onplay = function () {
+          isTvSpeakingNow = true;
+          syncAvatarSpeakingUI();
+        };
+        elAudio.onended = function () {
+          isTvSpeakingNow = false;
+          syncAvatarSpeakingUI();
+        };
+        elAudio.onerror = function () {
+          isTvSpeakingNow = false;
+          syncAvatarSpeakingUI();
+        };
+        elAudio.onpause = function () {
+          isTvSpeakingNow = false;
+          syncAvatarSpeakingUI();
+        };
+      }
+
       function renderMain() {
         var st = currentState;
+        var isLiveConsultation = (st.tvSection === "consulta" && st.consultation && st.consultation.active);
         if (elStatus) {
-          if (st.phoneCount > 0) {
+          if (st.phoneCount > 0 || isLiveConsultation) {
             var pName = (st.phoneDevice && st.phoneDevice.modelLabel) ? st.phoneDevice.modelLabel : "Celular";
             elStatus.textContent = "Conectado ao vivo com: " + pName + " (C\u00f3digo: " + roomCode + ")";
             elStatus.className = "tv-status connected";
@@ -647,7 +839,7 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
           }
         }
 
-        var shouldShowPair = manualQrOverride !== null ? manualQrOverride : (st.phoneCount === 0);
+        var shouldShowPair = manualQrOverride !== null ? manualQrOverride : (st.phoneCount === 0 && !isLiveConsultation);
         if (elPairPanel) {
           elPairPanel.style.display = shouldShowPair ? "" : "none";
         }
@@ -660,16 +852,96 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
 
         if (sec === "consulta" && st.consultation) {
           var c = st.consultation;
+          var specKey = c.specialistKey || "atendente";
+          var portraitUrl = "/api/tv-app/specialist-portrait/" + encodeURIComponent(specKey);
           var calmText = c.calmStatus === "calmo" ? "Totalmente calmo" : (c.calmStatus === "agitado" ? "Ainda agitado - repetir se necess\u00e1rio" : "Acalmando aos poucos");
+          var hasCamPreview = Boolean(c.cameraActive && c.cameraPreviewDataUrl);
+
+          var existingCard = document.getElementById("tvConsultCardRoot");
+          if (existingCard) {
+            var imgSpec = document.getElementById("tvConsultPortraitImg");
+            if (imgSpec && lastRenderedConsultKey !== specKey) {
+              imgSpec.src = portraitUrl;
+              lastRenderedConsultKey = specKey;
+            }
+            var camWrap = document.getElementById("tvConsultCamWrap");
+            var camImg = document.getElementById("tvConsultCamImg");
+            if (camWrap && camImg) {
+              if (hasCamPreview) {
+                camWrap.style.display = "block";
+                if (camImg.src !== c.cameraPreviewDataUrl) {
+                  camImg.src = c.cameraPreviewDataUrl;
+                }
+              } else {
+                camWrap.style.display = "none";
+              }
+            }
+            var elSpec = document.getElementById("tvConsultSpec");
+            var elBadge = document.getElementById("tvConsultBadge");
+            var elCue = document.getElementById("tvConsultCue");
+            var elSpeech = document.getElementById("tvConsultSpeech");
+            var elObs = document.getElementById("tvConsultObs");
+            var elGuide = document.getElementById("tvConsultGuide");
+            if (elSpec) elSpec.textContent = c.specialistLabel || "Especialista";
+            if (elBadge) elBadge.textContent = calmText;
+            if (elCue) {
+              if (c.interactionCue) {
+                elCue.style.display = "block";
+                elCue.textContent = c.interactionCue;
+              } else {
+                elCue.style.display = "none";
+              }
+            }
+            if (elSpeech) elSpeech.textContent = c.patientSpeech || "Ol\u00e1! Estou aqui com voc\u00ea.";
+            if (elObs) {
+              if (c.evaluationSummary) {
+                elObs.style.display = "block";
+                elObs.innerHTML = "<strong>Observa\u00e7\u00e3o ao vivo:</strong> " + escapeText(c.evaluationSummary);
+              } else {
+                elObs.style.display = "none";
+              }
+            }
+            if (elGuide) {
+              elGuide.innerHTML = "<strong>Orienta\u00e7\u00e3o ao acompanhante:</strong> " + escapeText(c.caregiverGuidance || "");
+            }
+            syncAvatarSpeakingUI();
+            return;
+          }
+
+          lastRenderedConsultKey = specKey;
           elMain.innerHTML =
-            '<div class="consult-card">' +
-              '<div class="consult-spec">' + escapeText(c.specialistLabel || "Especialista") + '</div>' +
-              '<div class="consult-badge">' + escapeText(calmText) + '</div>' +
-              '<div class="consult-speech">' + escapeText(c.patientSpeech || "Ol\u00e1! Estou aqui com voc\u00ea.") + '</div>' +
-              '<div class="consult-guide"><strong>Orienta\u00e7\u00e3o ao acompanhante:</strong> ' + escapeText(c.caregiverGuidance || "") + '</div>' +
+            '<div id="tvConsultCardRoot" class="consult-card">' +
+              '<div class="consult-layout">' +
+                '<div class="consult-visual-col">' +
+                  '<div id="tvConsultAvatarFrame" class="' + (isTvSpeakingNow ? 'consult-avatar-frame speaking' : 'consult-avatar-frame') + '">' +
+                    '<img id="tvConsultPortraitImg" class="consult-avatar-img" src="' + escapeText(portraitUrl) + '" alt="' + escapeText(c.specialistLabel || "Especialista") + '" />' +
+                    '<div id="tvConsultLivePill" class="consult-live-pill">' + (isTvSpeakingNow ? 'FALANDO AO VIVO' : 'OBSERVANDO AO VIVO') + '</div>' +
+                    '<div class="consult-wave-bar">' +
+                      '<span class="consult-wave-dot"></span>' +
+                      '<span class="consult-wave-dot d2"></span>' +
+                      '<span class="consult-wave-dot d3"></span>' +
+                      '<span class="consult-wave-dot d4"></span>' +
+                      '<span class="consult-wave-dot d5"></span>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div id="tvConsultCamWrap" class="consult-cam-frame" style="display:' + (hasCamPreview ? 'block' : 'none') + ';">' +
+                    '<div class="consult-cam-label">C\u00e2mera ao vivo &middot; Observando</div>' +
+                    '<img id="tvConsultCamImg" class="consult-cam-img" src="' + (hasCamPreview ? escapeText(c.cameraPreviewDataUrl) : '') + '" alt="C\u00e2mera ao vivo" />' +
+                  '</div>' +
+                '</div>' +
+                '<div class="consult-text-col">' +
+                  '<div id="tvConsultSpec" class="consult-spec">' + escapeText(c.specialistLabel || "Especialista") + '</div>' +
+                  '<div id="tvConsultBadge" class="consult-badge">' + escapeText(calmText) + '</div>' +
+                  '<div id="tvConsultCue" class="consult-cue" style="display:' + (c.interactionCue ? 'block' : 'none') + ';">' + escapeText(c.interactionCue || "") + '</div>' +
+                  '<div id="tvConsultSpeech" class="consult-speech">' + escapeText(c.patientSpeech || "Ol\u00e1! Estou aqui com voc\u00ea.") + '</div>' +
+                  '<div id="tvConsultObs" class="consult-obs" style="display:' + (c.evaluationSummary ? 'block' : 'none') + ';"><strong>Observa\u00e7\u00e3o ao vivo:</strong> ' + escapeText(c.evaluationSummary || "") + '</div>' +
+                  '<div id="tvConsultGuide" class="consult-guide"><strong>Orienta\u00e7\u00e3o ao acompanhante:</strong> ' + escapeText(c.caregiverGuidance || "") + '</div>' +
+                '</div>' +
+              '</div>' +
             '</div>';
           return;
         }
+        lastRenderedConsultKey = "";
 
         if (sec === "rotina") {
           var r = st.routine || { nowTitle: "Brincar", nextTitle: "Tomar banho" };

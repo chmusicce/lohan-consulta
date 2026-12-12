@@ -1283,6 +1283,8 @@ app.post('/api/ai/attendant', async (req, res) => {
       audioMimeType,
       imageData,
       imageMimeType,
+      previousImageData,
+      isHandsFree = false,
       sessionCycle = 1,
       isRepeatSession = false,
       previousEvaluations,
@@ -1298,6 +1300,8 @@ app.post('/api/ai/attendant', async (req, res) => {
       audioMimeType?: string;
       imageData?: string;
       imageMimeType?: string;
+      previousImageData?: string;
+      isHandsFree?: boolean;
       sessionCycle?: number;
       isRepeatSession?: boolean;
       previousEvaluations?: Array<{
@@ -1398,6 +1402,7 @@ Avalie o comportamento e a situação descritos AGORA:
       : `Você está atuando fixamente como "${specialistKey}" (${forcedSpec?.label}). Defina "routedSpecialistKey" como "${specialistKey}".`;
 
     const hasImage = Boolean(imageData);
+    const hasPreviousImage = Boolean(previousImageData && hasImage);
     const hasAudio = Boolean(audioData && audioMimeType);
     const safeSessionCycle = Math.max(1, Number(sessionCycle) || 1);
 
@@ -1405,37 +1410,45 @@ Avalie o comportamento e a situação descritos AGORA:
 
 ${caregiverInstruction}
 
-MODO CONSULTA AO VIVO PELA CÂMERA E NA TV (ATUAÇÃO MUITO NOTÁVEL PARA O PACIENTE + ORIENTAÇÃO AO ACOMPANHANTE):
-Você está em consulta ao vivo pela câmera do celular e aparecendo em tela grande na Smart TV na frente de ${childName} e de ${cleanCaregiverName || 'seu acompanhante'}.
-${hasImage ? 'CÂMERA AO VIVO ATIVA: Analise a imagem capturada agora (postura corporal, mãos nos ouvidos/rosto, expressão facial, agitação ou tranquilidade, luz e ambiente ao redor) e reaja com precisão ao que você vê!' : 'Sem câmera ligada nesta rodada: baseie-se fielmente no áudio e no relato abaixo.'}
+MODO CONSULTA AO VIVO PELA CÂMERA E NA TV (ATUAÇÃO MUITO NOTÁVEL PARA O PACIENTE + OBSERVAÇÃO COMPORTAMENTAL PROFUNDA + ORIENTAÇÃO AO ACOMPANHANTE):
+Você está em consulta ao vivo pela câmera do celular e aparecendo com sua imagem em tela grande na Smart TV na frente de ${childName} e de ${cleanCaregiverName || 'seu acompanhante'}.
+${isHandsFree ? 'ESCUTA CONTÍNUA SEM APERTAR NADA ATIVA: O acompanhante e o paciente estão conversando naturalmente ao vivo com você. Responda de forma fluida, acolhedora e interativa, incentivando respostas curtas para manter o diálogo vivo!' : ''}
+${hasImage ? `CÂMERA AO VIVO ATIVA — OBSERVAÇÃO MÁXIMA DO COMPORTAMENTO DO PACIENTE (OBRIGATÓRIO):
+Observe com MÁXIMA ATENÇÃO cada detalhe visível do comportamento de ${childName} na(s) imagem(ns):
+- Expressão facial e olhar: direção do olhar, contato visual, olhos abertos/fechados, sobrancelhas/testa relaxadas ou tensas, boca (sorriso, bico, choro, bocejo, vocalização).
+- Postura corporal e movimentos: corpo relaxado, aconchegado, encolhido ou tenso; balanço corporal (rocking), movimento de mãos/braços (flapping/estereotipias), mãos tapando ouvidos/olhos, posição na rede/sofá/chão/colo.
+- Relação com ambiente e objetos: foco em algum objeto de conforto, brinquedo, tela, luz, presença de outras pessoas ao redor.
+- Sinais de regulação sensorial e emocional: micro-sinais de tranquilidade e abertura OU sinais precoces de desconforto/sobrecarga.
+${hasPreviousImage ? '- EVOLUÇÃO EM TEMPO REAL: Compare a IMAGEM 1 (alguns segundos antes) com a IMAGEM 2 (AGORA) para detectar mudanças reais de movimento, postura, olhar ou relaxamento!' : ''}
+Cite concretamente em "patientSpeech" e "evaluationSummary" os sinais reais que você acabou de observar no comportamento de ${childName}!` : 'Sem câmera ligada nesta rodada: baseie-se fielmente no áudio e no relato abaixo.'}
 ${isRepeatSession ? `REPETIÇÃO DE SESSÃO (Ciclo #${safeSessionCycle}): O paciente ainda NÃO ficou totalmente calmo na rodada anterior. Mude suavemente a estratégia, dê um comando visual bem chamativo e acolhedor para ${childName} na TV/tela e ajude a acalmar passo a passo até estabilizar.` : `Ciclo da sessão atual: #${safeSessionCycle}.`}
 
 Toda resposta DEVE cumprir:
 1) SE HOUVE TROCA DE ESPECIALISTA ("routedSpecialistKey" diferente de "${activeSpecKey}"):
    Explique em 1 frase natural por que entrou agora.
 2) INTERAÇÃO NOTÁVEL DIRETAMENTE COM O PACIENTE ("patientSpeech" + "interactionCue"):
-   Fale de forma calorosa, pausada, expressiva e envolvente diretamente com "${childName}", conectando com o que aparece na câmera ou no relato e usando o hiperfoco como ponte quando ajudar. Em "interactionCue", crie uma frase curtinha e lúdica que vai aparecer GIGANTE na TV para prender a atenção calma da criança (ex: "Olhe para o meu sorriso e respire devagar").
+   Fale de forma calorosa, pausada, expressiva e envolvente diretamente com "${childName}", conectando com o comportamento que aparece na câmera ou no relato e usando o hiperfoco como ponte quando ajudar. Em "interactionCue", crie uma frase curtinha e lúdica que vai aparecer GIGANTE na TV para prender a atenção calma da criança (ex: "Olhe para o meu sorriso e respire devagar").
 3) ORIENTAÇÃO PRÁTICA AO ACOMPANHANTE ("caregiverGuidance"):
-   Explique ao acompanhante (${cleanCaregiverName || 'você'}) exatamente o que fazer agora com ${childName}.
-4) AVALIAÇÃO COMPARATIVA COM CONSULTAS ANTERIORES ("calmStatus", "evaluationSummary", "comparisonWithPrevious", "needsRepeatSession", "repeatReason"):
-   Compare o estado atual de "${childName}" com as avaliações anteriores abaixo e diga honestamente se já está totalmente calmo ("calmo"), melhorando mas ainda em regulação ("em_regulacao"), ou agitado ("agitado"). Sempre que NÃO estiver "calmo", marque "needsRepeatSession" = true para permitir repetir a sessão até acalmar totalmente.
+   Explique ao acompanhante (${cleanCaregiverName || 'você'}) o que você observou no comportamento agora e exatamente o que fazer com ${childName}, terminando com 1 pergunta curta e fácil de responder em voz alta.
+4) AVALIAÇÃO COMPORTAMENTAL DETALHADA E COMPARATIVA ("calmStatus", "evaluationSummary", "comparisonWithPrevious", "needsRepeatSession", "repeatReason"):
+   Descreva em "evaluationSummary" os sinais comportamentais concretos observados (expressão, olhar, postura, mãos, regulação) e compare com as avaliações anteriores abaixo dizendo honestamente se já está totalmente calmo ("calmo"), melhorando mas ainda em regulação ("em_regulacao"), ou agitado ("agitado"). Sempre que NÃO estiver "calmo", marque "needsRepeatSession" = true para permitir repetir a sessão até acalmar totalmente.
 
 REGRA CONTRA INVENÇÕES:
 - Baseie-se APENAS no que aparece na câmera (se houver), no áudio/texto enviado agora, no histórico e no perfil. Nunca invente fatos ou comportamentos não observados.
 - SOMENTE se o áudio anexo estiver mudo/ininteligível e sem câmera nem texto útil, escreva em "understoodQuestion" "Áudio não compreendido com clareza" e peça para repetir.
 
 Campos obrigatórios:
-1. "understoodQuestion": resumo fiel do áudio/texto/cena observada na câmera.
+1. "understoodQuestion": resumo fiel do áudio/texto/comportamento observado na câmera.
 2. "detectedCaregiverName": primeiro nome se descoberto agora; senão "".
 3. "routedSpecialistKey": chave válida ("atendente", "to", "psico", "fono", "psiquiatra", "pedagoga", "nutri").
 4. "specialistName": nome e área exatos do profissional escolhido.
 5. "routingReason": 1 frase curta explicando a entrada deste profissional agora.
 6. "interactionCue": frase bem curta e marcante para aparecer grande na TV para "${childName}" (máximo 55 caracteres).
 7. "patientSpeech": fala direta, expressiva e calma do profissional para "${childName}" (1 a 2 frases calorosas, sem markdown).
-8. "caregiverGuidance": orientação direta ao acompanhante (2 a 3 frases práticas, terminando com 1 pergunta curta).
+8. "caregiverGuidance": orientação direta ao acompanhante (2 a 3 frases práticas, terminando com 1 pergunta curta fácil de responder falando).
 9. "calmStatus": exatamente "calmo", "em_regulacao" ou "agitado".
-10. "evaluationSummary": avaliação objetiva de 1 a 2 frases do estado atual de "${childName}" nesta consulta.
-11. "comparisonWithPrevious": comparação objetiva de 1 a 2 frases entre esta consulta e as consultas anteriores listadas abaixo.
+10. "evaluationSummary": observação comportamental objetiva de 1 a 2 frases (expressão facial, olhar, postura, mãos e nível de regulação de "${childName}" agora).
+11. "comparisonWithPrevious": comparação objetiva de 1 a 2 frases entre o comportamento observado agora e os momentos/consultas anteriores.
 12. "needsRepeatSession": true se ainda NÃO estiver totalmente calmo ("em_regulacao" ou "agitado"); false se estiver "calmo".
 13. "repeatReason": se "needsRepeatSession" for true, 1 frase curta sugerindo o foco da próxima repetição; se false, "".
 14. "spokenExplanation": fala única contínua e natural juntando (se houve troca, 1 frase curta de entrada) + a fala notável para o paciente + a orientação para o acompanhante (no máximo ~520 caracteres, fluida para voz alta, sem asteriscos ou colchetes).
@@ -1450,12 +1463,27 @@ ${prevEvalContext}
 Histórico recente da conversa:
 ${historyContext}
 
-${hasImage ? 'Imagem ao vivo capturada agora pela câmera do celular anexada para sua observação.' : ''}
-${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (captação prévia: "${questionText.trim()}").` : 'O acompanhante enviou áudio anexo. Ouça com atenção.') : `Relato do acompanhante agora: "${questionText?.trim() || 'Avaliação visual pela câmera ao vivo.'}"`}`;
+${hasPreviousImage ? 'IMAGEM 1 (alguns segundos atrás) e IMAGEM 2 (AGORA) capturadas ao vivo pela câmera do celular anexadas para observar o comportamento e a evolução do paciente.' : hasImage ? 'Imagem ao vivo capturada agora pela câmera do celular anexada para sua observação comportamental.' : ''}
+${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (captação prévia: "${questionText.trim()}").` : 'O acompanhante enviou áudio anexo. Ouça com atenção.') : `Fala/relato do acompanhante agora: "${questionText?.trim() || 'Avaliação comportamental visual pela câmera ao vivo.'}"`}`;
 
     const parts: Array<Record<string, unknown>> = [];
+    if (hasPreviousImage && previousImageData) {
+      const cleanPrevImg = previousImageData.includes(',')
+        ? previousImageData.split(',')[1]
+        : previousImageData;
+      parts.push({ text: 'IMAGEM 1 (comportamento observado alguns segundos antes):' });
+      parts.push({
+        inlineData: {
+          mimeType: (imageMimeType || 'image/jpeg').split(';')[0],
+          data: cleanPrevImg,
+        },
+      });
+    }
     if (hasImage && imageData) {
       const cleanImg = imageData.includes(',') ? imageData.split(',')[1] : imageData;
+      if (hasPreviousImage) {
+        parts.push({ text: 'IMAGEM 2 (comportamento observado AGORA):' });
+      }
       parts.push({
         inlineData: {
           mimeType: (imageMimeType || 'image/jpeg').split(';')[0],
@@ -1909,9 +1937,11 @@ app.post('/api/tv-cast/sync', (req, res) => {
   const body = (req.body || {}) as Record<string, unknown>;
   const code = normalizeRoomCode(typeof body.roomCode === 'string' ? body.roomCode : DEFAULT_TV_ROOM);
   const room = getOrCreateTVRoom(code);
-  if (typeof body.phoneId === 'string' && body.phoneId.trim()) {
-    room.httpPhoneHeartbeats.set(body.phoneId.trim().slice(0, 64), Date.now());
-  }
+  const phoneId =
+    typeof body.phoneId === 'string' && body.phoneId.trim()
+      ? body.phoneId.trim().slice(0, 64)
+      : 'phone-http';
+  room.httpPhoneHeartbeats.set(phoneId, Date.now());
   recalculatePresence(room);
   applyRoomStatePatch(room, body);
   broadcastTVRoom(room, 'room:state', room.state);
@@ -1923,6 +1953,12 @@ app.post('/api/tv-cast/speak', (req, res) => {
   const code = normalizeRoomCode(typeof body.roomCode === 'string' ? body.roomCode : DEFAULT_TV_ROOM);
   const room = getOrCreateTVRoom(code);
   room.lastActivity = Date.now();
+  const phoneId =
+    typeof body.phoneId === 'string' && body.phoneId.trim()
+      ? body.phoneId.trim().slice(0, 64)
+      : 'phone-http';
+  room.httpPhoneHeartbeats.set(phoneId, Date.now());
+  recalculatePresence(room);
   const speakEvent = {
     id: String(body.id || ''),
     text: String(body.text || ''),
@@ -2049,6 +2085,30 @@ function buildStoreZip(entries: { name: string; data: Buffer }[]): Buffer {
 
   return Buffer.concat([...localParts, centralDir, eocd]);
 }
+
+const TV_SPECIALIST_PORTRAIT_FILES: Record<string, string> = {
+  atendente: 'attendant_virtual_portrait_1796940159054.jpg',
+  to: 'therapist_to_portrait_1796940159208.jpg',
+  psico: 'psychologist_aba_portrait_1796940161644.jpg',
+  fono: 'speech_therapist_portrait_1796940160437.jpg',
+  psiquiatra: 'child_psychiatrist_portrait_1796940161828.jpg',
+  pedagoga: 'pedagoga_clara_portrait_1797005683990.jpg',
+  nutri: 'nutritionist_support_portrait_1796940161896.jpg',
+};
+
+app.get('/api/tv-app/specialist-portrait/:key', (req, res) => {
+  const key = String(req.params.key || 'atendente').toLowerCase();
+  const filename =
+    TV_SPECIALIST_PORTRAIT_FILES[key] || TV_SPECIALIST_PORTRAIT_FILES.atendente;
+  const imgPath = path.resolve(__dirname, 'src', 'assets', 'images', filename);
+  if (!fs.existsSync(imgPath)) {
+    res.status(404).send('Imagem não encontrada.');
+    return;
+  }
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(imgPath);
+});
 
 app.get('/api/tv-app/qr', async (req, res) => {
   const text = typeof req.query.text === 'string' && req.query.text.trim()
