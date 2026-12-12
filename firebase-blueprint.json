@@ -1,0 +1,413 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private family caregiver profile tied to authenticated Firebase UID",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "caregiverName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "activeChildId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "caregiverName", "createdAt", "updatedAt"]
+    },
+    "ChildMembership": {
+      "title": "ChildMembership",
+      "description": "User-scoped index linking a caregiver to private child accounts they belong to",
+      "type": "object",
+      "properties": {
+        "childId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "childName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "family"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["childId", "userId", "childName", "role", "joinedAt"]
+    },
+    "ChildAccount": {
+      "title": "ChildAccount",
+      "description": "Private child profile with isolated family privacy and a hard limit of 5 registered devices",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "age": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "supportLevel": {
+          "type": "number",
+          "enum": [1, 2, 3]
+        },
+        "speechLevel": {
+          "type": "string",
+          "enum": ["Não-verbal", "Sons/Sílabas", "Ecolalia", "Frases"]
+        },
+        "behaviors": {
+          "type": "array"
+        },
+        "behaviorNotes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "hyperfocuses": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "sensoryTriggers": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "diagnosesAndMeds": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "maxDevices": {
+          "type": "number",
+          "enum": [5]
+        },
+        "deviceCount": {
+          "type": "number",
+          "enum": [0, 1, 2, 3, 4, 5]
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "routineNowTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "routineNextTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "initialGuide": {
+          "type": "object"
+        },
+        "tvAdaptation": {
+          "type": "object"
+        },
+        "tvRoomCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "age",
+        "supportLevel",
+        "speechLevel",
+        "behaviors",
+        "behaviorNotes",
+        "hyperfocuses",
+        "sensoryTriggers",
+        "diagnosesAndMeds",
+        "maxDevices",
+        "deviceCount",
+        "inviteCode",
+        "routineNowTitle",
+        "routineNextTitle",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChildMember": {
+      "title": "ChildMember",
+      "description": "Authorized caregiver member belonging to a specific child account",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "family"]
+        },
+        "inviteCode": {
+          "type": "string",
+          "maxLength": 12,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "joinedAt"]
+    },
+    "ChildDevice": {
+      "title": "ChildDevice",
+      "description": "Registered device slot (maximum 5 per child account)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "childId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "registeredByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "deviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["phone", "tv", "tablet", "computer"]
+        },
+        "platformLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "childId",
+        "registeredByUid",
+        "deviceName",
+        "deviceType",
+        "platformLabel",
+        "lastSeenAt",
+        "createdAt"
+      ]
+    },
+    "ChildEntry": {
+      "title": "ChildEntry",
+      "description": "Synced daily trails, crisis logs, media summaries, and specialist entries scoped to one child account",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "childId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["trail", "crisis", "analysis", "attendant"]
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "data": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "childId", "kind", "authorUid", "title", "data", "createdAt", "updatedAt"]
+    },
+    "FamilyInvite": {
+      "title": "FamilyInvite",
+      "description": "Private family invitation code allowing caregivers of the same child to join their isolated account",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "childId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "childName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "childId", "ownerId", "childName", "active", "createdAt"]
+    },
+    "AppPublicConfig": {
+      "title": "AppPublicConfig",
+      "description": "Public non-PII announcement managed exclusively by the verified app owner (owner display name and optimism message)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "optimismMessage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "optimismTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerDisplayName", "optimismMessage", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account document holding caregiver PII"
+    },
+    "/users/{userId}/memberships/{childId}": {
+      "schema": { "$ref": "#/entities/ChildMembership" },
+      "description": "User membership index for child accounts accessible by this caregiver"
+    },
+    "/childAccounts/{childId}": {
+      "schema": { "$ref": "#/entities/ChildAccount" },
+      "description": "Isolated child account profile shared only among authorized family members"
+    },
+    "/childAccounts/{childId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/ChildMember" },
+      "description": "Authorized family members of this child account"
+    },
+    "/childAccounts/{childId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/ChildDevice" },
+      "description": "Registered devices for this child account, strictly capped at 5"
+    },
+    "/childAccounts/{childId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/ChildEntry" },
+      "description": "Child progress records (trails, crises, camera analyses, consultations)"
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/FamilyInvite" },
+      "description": "Secret family invite codes for joining a specific child account"
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppPublicConfig" },
+      "description": "Single public non-PII config document ('public') for the owner's message of optimism"
+    }
+  }
+}
