@@ -6,7 +6,6 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
-    root: __dirname,
     css: {
       postcss: {
         plugins: [tailwindcss()],

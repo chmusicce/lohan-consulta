@@ -1,0 +1,220 @@
+export type SupportLevel = 1 | 2 | 3;
+
+export type SpeechLevel = 'Não-verbal' | 'Sons/Sílabas' | 'Ecolalia' | 'Frases';
+
+export interface InitialGuideStep {
+  stepNumber: 1 | 2 | 3 | 4;
+  specialty: string;
+  title: string;
+  practicalAction: string;
+  whyFirst: string;
+}
+
+export interface AvoidItem {
+  mistake: string;
+  reason: string;
+}
+
+export interface InitialGuide {
+  generatedAt: string;
+  understandingToday: string;
+  whatToDoToday: InitialGuideStep[];
+  whatToAvoid: AvoidItem[];
+}
+
+export interface ChildProfile {
+  id: string;
+  name: string;
+  age: string;
+  supportLevel: SupportLevel;
+  speechLevel: SpeechLevel;
+  behaviors: string[];
+  behaviorNotes: string;
+  hyperfocuses: string;
+  sensoryTriggers: string;
+  diagnosesAndMeds: string;
+  createdAt: string;
+  updatedAt: string;
+  initialGuide?: InitialGuide;
+  guideHistory?: InitialGuide[];
+}
+
+export interface DailyTrailStep {
+  stepNumber: 1 | 2 | 3 | 4;
+  specialty: string;
+  durationMinutes: number;
+  headline: string;
+  exactInstructions: string;
+  hyperfocusBridge: string;
+  doneCue: string;
+}
+
+export interface DailyTrailResult {
+  id?: string;
+  goal: string;
+  trailTitle: string;
+  totalMinutes: number;
+  preparationTip: string;
+  steps: DailyTrailStep[];
+  completedSteps?: number[];
+  generatedAt: string;
+}
+
+export interface MediaActionStep {
+  stepNumber: 1 | 2 | 3 | 4;
+  specialty: string;
+  phaseLabel: string;
+  instruction: string;
+  practicalExample: string;
+}
+
+export interface MediaAnalysisResult {
+  id: string;
+  createdAt: string;
+  mediaKind: 'video' | 'audio' | 'image';
+  contextNotes: string;
+  observedSummary: string;
+  emotionalState: string;
+  actionPlan: MediaActionStep[];
+  avoidRightNow: string[];
+  hasStoredMedia?: boolean;
+  mediaMimeType?: string;
+}
+
+export interface TVPromptItem {
+  title: string;
+  cue: string;
+  spokenPhrase: string;
+}
+
+export interface TVAdaptationPack {
+  hyperfocusTheme: string;
+  speechPrompts: TVPromptItem[];
+  emotionPrompts: TVPromptItem[];
+}
+
+export interface CrisisLogEntry {
+  id: string;
+  childId: string;
+  dateISO: string;
+  trigger: string;
+  durationMinutes: number;
+  sleepQuality: 'Bom' | 'Agitado' | 'Fragmentado';
+  feedingNote: string;
+  whatHelped: string;
+  notes: string;
+}
+
+export interface MedicalReportResult {
+  generatedAt: string;
+  headerSummary: string;
+  clinicalObservations: {
+    sensoryAndRoutine: string;
+    behavioralPatterns: string;
+    communicationEvolution: string;
+    biologicalAndMeds: string;
+  };
+  questionsForDoctor: string[];
+  printableText: string;
+}
+
+export type SpecialistVoiceKey =
+  | 'atendente'
+  | 'to'
+  | 'psico'
+  | 'fono'
+  | 'psiquiatra'
+  | 'pedagoga'
+  | 'nutri';
+
+export interface MediaComparisonResult {
+  generatedAt: string;
+  beforeId: string;
+  afterId: string;
+  evolutionSummary: string;
+  improvementsObserved: string[];
+  attentionPoints: string[];
+  nextRecommendedStep: string;
+  spokenComparison: string;
+}
+
+export type CalmStatus = 'calmo' | 'em_regulacao' | 'agitado';
+
+export interface TVConsultationState {
+  active: boolean;
+  specialistKey: SpecialistVoiceKey;
+  specialistLabel: string;
+  childName: string;
+  caregiverName: string;
+  patientSpeech: string;
+  caregiverGuidance: string;
+  interactionCue: string;
+  calmStatus: CalmStatus;
+  evaluationSummary: string;
+  comparisonWithPrevious: string;
+  sessionCycle: number;
+  needsRepeatSession: boolean;
+  didSwitchSpecialist: boolean;
+  handoffNote?: string;
+  cameraActive: boolean;
+  cameraPreviewDataUrl?: string;
+  updatedAt: number;
+}
+
+export interface AttendantMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  specialistKey: SpecialistVoiceKey;
+  specialistLabel: string;
+  routingReason?: string;
+  handoffFromLabel?: string;
+  didSwitchSpecialist?: boolean;
+  questionText: string;
+  spokenExplanation?: string;
+  patientSpeech?: string;
+  caregiverGuidance?: string;
+  interactionCue?: string;
+  calmStatus?: CalmStatus;
+  evaluationSummary?: string;
+  comparisonWithPrevious?: string;
+  needsRepeatSession?: boolean;
+  repeatReason?: string;
+  sessionCycle?: number;
+  usedCamera?: boolean;
+  practicalSummarySteps?: string[];
+  followUpSuggestions?: string[];
+  createdAt: string;
+}
+
+export interface ConsultationChronologicalSession {
+  sessionLabel: string;
+  timestamp: string;
+  specialist: string;
+  contextOrTrigger: string;
+  visualAndClinicalObservation: string;
+  calmProgression: string;
+  interventionApplied: string;
+  patientResponse: string;
+}
+
+export interface DetailedConsultationReport {
+  generatedAt: string;
+  reportTitle: string;
+  patientIdentification: string;
+  consultationOverview: string;
+  chronologicalSessions: ConsultationChronologicalSession[];
+  clinicalDomains: {
+    sensoryRegulation: string;
+    behavioralAndEmotional: string;
+    communicationAndSpeech: string;
+    sleepFeedingAndMeds: string;
+  };
+  comparativeEvolution: string;
+  whatCalmedPatient: string[];
+  whatIncreasedAgitation: string[];
+  pointsForMedicalEvaluation: string[];
+  suggestedDoctorQuestions: string[];
+  printableFormattedDocument: string;
+  spokenSummary: string;
+}
+
