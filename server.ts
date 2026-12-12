@@ -2292,7 +2292,6 @@ async function startServer() {
       server: {
         middlewareMode: true,
         hmr: hmrDisabled ? false : { server: httpServer },
-        ws: { server: httpServer },
       },
       appType: 'spa',
     });
