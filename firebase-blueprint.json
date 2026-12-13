@@ -70,7 +70,7 @@
     },
     "ChildAccount": {
       "title": "ChildAccount",
-      "description": "Private child profile with isolated family privacy and a hard limit of 5 registered devices",
+      "description": "Private child profile with isolated family privacy and a hard limit of 3 registered devices",
       "type": "object",
       "properties": {
         "id": {
@@ -120,7 +120,7 @@
         },
         "maxDevices": {
           "type": "number",
-          "enum": [5]
+          "enum": [3, 5]
         },
         "deviceCount": {
           "type": "number",
@@ -211,7 +211,7 @@
     },
     "ChildDevice": {
       "title": "ChildDevice",
-      "description": "Registered device slot (maximum 5 per child account)",
+      "description": "Registered device slot (maximum 3 per child account)",
       "type": "object",
       "properties": {
         "id": {
@@ -395,7 +395,7 @@
     },
     "/childAccounts/{childId}/devices/{deviceId}": {
       "schema": { "$ref": "#/entities/ChildDevice" },
-      "description": "Registered devices for this child account, strictly capped at 5"
+      "description": "Registered devices for this child account, strictly capped at 3"
     },
     "/childAccounts/{childId}/entries/{entryId}": {
       "schema": { "$ref": "#/entities/ChildEntry" },

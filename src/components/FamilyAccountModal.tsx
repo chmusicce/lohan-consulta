@@ -203,7 +203,7 @@ export const FamilyAccountModal: React.FC<FamilyAccountModalProps> = ({
                 Conta Privada da Família · Até {MAX_DEVICES_PER_CHILD} Aparelhos
               </h2>
               <p className="text-xs sm:text-sm text-[#4B5D59]">
-                Cada criança tem sua própria conta isolada e gratuita com até 5 aparelhos conectados.
+                Cada criança tem sua conta isolada com até {MAX_DEVICES_PER_CHILD} aparelhos cadastrados (até 3 conectados na mesma residência, incluindo a Smart TV).
               </p>
             </div>
           </div>
@@ -228,7 +228,7 @@ export const FamilyAccountModal: React.FC<FamilyAccountModalProps> = ({
                   <strong>Privacidade entre famílias:</strong> os dados do Lohan ficam separados dos dados de outras famílias que usarem o app.
                 </li>
                 <li>
-                  <strong>Até {MAX_DEVICES_PER_CHILD} aparelhos por criança:</strong> pai, mãe, cuidadores e Smart TV acessam a mesma criança sem pagar nada.
+                  <strong>Até {MAX_DEVICES_PER_CHILD} aparelhos por usuário e por residência:</strong> conecte celulares e a Smart TV juntos na mesma casa (até 3 aparelhos ao mesmo tempo) sem sobrecarga.
                 </li>
                 <li>
                   <strong>Sempre atualizado:</strong> qualquer melhoria publicada no app aparece automaticamente para todas as famílias.
@@ -378,7 +378,7 @@ export const FamilyAccountModal: React.FC<FamilyAccountModalProps> = ({
                   </div>
                 )}
 
-                {/* Aparelhos cadastrados (limite de 5) */}
+                {/* Aparelhos cadastrados (limite de 3) */}
                 <div className="rounded-2xl border border-[#DCE4E1] p-4 sm:p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -386,7 +386,7 @@ export const FamilyAccountModal: React.FC<FamilyAccountModalProps> = ({
                         Aparelhos cadastrados de {activeChild.name}
                       </h3>
                       <p className="text-xs text-[#4B5D59]">
-                        Cada criança pode ter até {MAX_DEVICES_PER_CHILD} aparelhos conectados ao mesmo tempo.
+                        Máximo de {MAX_DEVICES_PER_CHILD} aparelhos por usuário e até 3 conectados na mesma residência ao mesmo tempo (incluindo a TV).
                       </p>
                     </div>
                     <span

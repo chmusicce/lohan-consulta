@@ -474,6 +474,21 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
       line-height: 1.35;
       margin-bottom: 14px;
     }
+    .consult-identity {
+      border-radius: 14px;
+      padding: 10px 16px;
+      font-size: 16px;
+      font-weight: bold;
+      margin-bottom: 12px;
+      border: 2px solid #8EE0C7;
+      background-color: #16443C;
+      color: #D9FFF2;
+    }
+    .consult-identity.warn {
+      border-color: #F4C983;
+      background-color: #463210;
+      color: #FFE4AD;
+    }
     .consult-obs {
       background-color: #112D28;
       border: 1px solid #8EE0C7;
@@ -856,6 +871,14 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
           var portraitUrl = "/api/tv-app/specialist-portrait/" + encodeURIComponent(specKey);
           var calmText = c.calmStatus === "calmo" ? "Totalmente calmo" : (c.calmStatus === "agitado" ? "Ainda agitado - repetir se necess\u00e1rio" : "Acalmando aos poucos");
           var hasCamPreview = Boolean(c.cameraActive && c.cameraPreviewDataUrl);
+          var hasIdentityText = Boolean(c.visualIdentitySummary);
+          var isIdentityWarn = (
+            c.patientVisualMatch === "adult_detected" ||
+            c.patientVisualMatch === "static_photo_detected" ||
+            c.patientVisualMatch === "other_registered_child" ||
+            c.patientVisualMatch === "unrecognized_child" ||
+            c.patientVisualMatch === "no_person_visible"
+          );
 
           var existingCard = document.getElementById("tvConsultCardRoot");
           if (existingCard) {
@@ -872,18 +895,28 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
                 if (camImg.src !== c.cameraPreviewDataUrl) {
                   camImg.src = c.cameraPreviewDataUrl;
                 }
-              } else {
+              } else if (!c.cameraActive) {
                 camWrap.style.display = "none";
               }
             }
             var elSpec = document.getElementById("tvConsultSpec");
             var elBadge = document.getElementById("tvConsultBadge");
+            var elIdentity = document.getElementById("tvConsultIdentity");
             var elCue = document.getElementById("tvConsultCue");
             var elSpeech = document.getElementById("tvConsultSpeech");
             var elObs = document.getElementById("tvConsultObs");
             var elGuide = document.getElementById("tvConsultGuide");
             if (elSpec) elSpec.textContent = c.specialistLabel || "Especialista";
             if (elBadge) elBadge.textContent = calmText;
+            if (elIdentity) {
+              if (hasIdentityText) {
+                elIdentity.style.display = "block";
+                elIdentity.className = isIdentityWarn ? "consult-identity warn" : "consult-identity";
+                elIdentity.textContent = c.visualIdentitySummary;
+              } else {
+                elIdentity.style.display = "none";
+              }
+            }
             if (elCue) {
               if (c.interactionCue) {
                 elCue.style.display = "block";
@@ -925,13 +958,14 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
                     '</div>' +
                   '</div>' +
                   '<div id="tvConsultCamWrap" class="consult-cam-frame" style="display:' + (hasCamPreview ? 'block' : 'none') + ';">' +
-                    '<div class="consult-cam-label">C\u00e2mera ao vivo &middot; Observando</div>' +
-                    '<img id="tvConsultCamImg" class="consult-cam-img" src="' + (hasCamPreview ? escapeText(c.cameraPreviewDataUrl) : '') + '" alt="C\u00e2mera ao vivo" />' +
+                    '<div class="consult-cam-label">V\u00eddeo da C\u00e2mera ao Vivo</div>' +
+                    '<img id="tvConsultCamImg" class="consult-cam-img" src="' + (hasCamPreview ? escapeText(c.cameraPreviewDataUrl) : '') + '" alt="V\u00eddeo da c\u00e2mera ao vivo" />' +
                   '</div>' +
                 '</div>' +
                 '<div class="consult-text-col">' +
                   '<div id="tvConsultSpec" class="consult-spec">' + escapeText(c.specialistLabel || "Especialista") + '</div>' +
                   '<div id="tvConsultBadge" class="consult-badge">' + escapeText(calmText) + '</div>' +
+                  '<div id="tvConsultIdentity" class="' + (isIdentityWarn ? 'consult-identity warn' : 'consult-identity') + '" style="display:' + (hasIdentityText ? 'block' : 'none') + ';">' + escapeText(c.visualIdentitySummary || "") + '</div>' +
                   '<div id="tvConsultCue" class="consult-cue" style="display:' + (c.interactionCue ? 'block' : 'none') + ';">' + escapeText(c.interactionCue || "") + '</div>' +
                   '<div id="tvConsultSpeech" class="consult-speech">' + escapeText(c.patientSpeech || "Ol\u00e1! Estou aqui com voc\u00ea.") + '</div>' +
                   '<div id="tvConsultObs" class="consult-obs" style="display:' + (c.evaluationSummary ? 'block' : 'none') + ';"><strong>Observa\u00e7\u00e3o ao vivo:</strong> ' + escapeText(c.evaluationSummary || "") + '</div>' +
@@ -1078,6 +1112,18 @@ export function renderCompatTVAppHtml(options: CompatTVAppOptions): string {
                 currentState.tvCount = msg.payload.tvCount || 0;
                 currentState.phoneCount = msg.payload.phoneCount || 0;
                 renderMain();
+              } else if (msg.event === "room:camera_frame" && msg.payload && msg.payload.frame) {
+                var liveFrame = msg.payload.frame;
+                if (currentState && currentState.consultation) {
+                  currentState.consultation.cameraActive = true;
+                  currentState.consultation.cameraPreviewDataUrl = liveFrame;
+                }
+                var fastWrap = document.getElementById("tvConsultCamWrap");
+                var fastImg = document.getElementById("tvConsultCamImg");
+                if (fastWrap && fastImg) {
+                  fastWrap.style.display = "block";
+                  fastImg.src = liveFrame;
+                }
               } else if (msg.event === "room:speak" && msg.payload) {
                 var sp = msg.payload;
                 if (sp.nonce > lastSpeakNonce) {

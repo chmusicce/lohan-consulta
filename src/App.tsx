@@ -16,6 +16,7 @@ import {
   RotateCw,
   ShieldCheck,
   AlertTriangle,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type {
   AttendantMessage,
@@ -83,6 +84,8 @@ import {
 } from './contexts/FamilyAccountContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FamilyAccountModal } from './components/FamilyAccountModal';
+import { OperatorControlPanel } from './components/OperatorControlPanel';
+import { useAppSessionGuard } from './hooks/useAppSessionGuard';
 import {
   MAX_DEVICES_PER_CHILD,
   type CloudChildAccount,
@@ -306,6 +309,7 @@ function AppContent({
   });
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [showOperatorPanel, setShowOperatorPanel] = useState(false);
   const [showAttendantModal, setShowAttendantModal] = useState(false);
   const [showTutorialModal, setShowTutorialModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -372,6 +376,11 @@ function AppContent({
   }, []);
 
   const isAppOwner = isAppOwnerUser(user);
+  const sessionGuard = useAppSessionGuard({
+    user,
+    caregiverName,
+    enabled: !tvReceiverRoom,
+  });
   const defaultDonorName = isAppOwner
     ? appPublicConfig.ownerDisplayName
     : user?.displayName || caregiverName || '';
@@ -997,12 +1006,24 @@ function AppContent({
               })}
             </nav>
 
-            {/* Zona 3: Conta Privada + Deitar tela + ação primária */}
+            {/* Zona 3: Conta Privada + Operador (somente dono) + Deitar tela + ação primária */}
             <div className="flex items-center gap-2 shrink-0">
+              {isAppOwner && (
+                <button
+                  type="button"
+                  onClick={() => setShowOperatorPanel(true)}
+                  title="Painel do Operador: conexões ao vivo e limites"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] lg:min-h-[44px] px-2.5 lg:px-3.5 rounded-xl border border-[#C6A259] bg-[#FDF6E5] hover:bg-[#F7E9C8] text-[#5B3E11] text-xs lg:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-4 h-4 shrink-0 text-[#8F6118]" />
+                  <span>Operador</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowAccountModal(true)}
-                title="Conta Privada da Família e 5 Aparelhos"
+                title="Conta Privada da Família e 3 Aparelhos"
                 className={`inline-flex items-center gap-1.5 min-h-[38px] lg:min-h-[44px] px-2.5 lg:px-3.5 rounded-xl border text-xs lg:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isSignedIn
                     ? 'bg-[#EAF3F1] hover:bg-[#D8EAE5] border-[#2E6F67] text-[#0F2925]'
@@ -1069,7 +1090,7 @@ function AppContent({
                 onClick={() => setShowAccountModal(true)}
                 className="min-h-[36px] px-3.5 rounded-xl bg-[#0F2925] text-white text-xs font-bold cursor-pointer"
               >
-                Gerenciar 5 Aparelhos
+                Gerenciar 3 Aparelhos
               </button>
               <button
                 type="button"
@@ -1293,6 +1314,8 @@ function AppContent({
         open={showAttendantModal}
         onClose={() => setShowAttendantModal(false)}
         activeProfile={activeProfile}
+        allProfiles={displayedProfiles}
+        onSwitchChildProfile={handleSelectProfile}
         caregiverName={caregiverName}
         onUpdateCaregiverName={onUpdateCaregiverName}
         initialSpecialist={attendantInitialSpecialist}
@@ -1305,6 +1328,74 @@ function AppContent({
         onMarkMessageCalm={handleMarkAttendantCalm}
         onClearHistory={handleClearAttendantHistory}
       />
+
+      {isAppOwner && (
+        <OperatorControlPanel
+          open={showOperatorPanel}
+          onClose={() => setShowOperatorPanel(false)}
+          user={user}
+        />
+      )}
+
+      {sessionGuard.blocked && !isAppOwner && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-[#0B1F1C]/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white border border-[#DCE4E1] shadow-2xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#FDF4E2] border border-[#E7C98F] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6 text-[#9B6523]" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-[#0F2925] font-display">
+                  {sessionGuard.reason === 'residence_limit'
+                    ? 'Limite de aparelhos na residência'
+                    : sessionGuard.reason === 'user_device_limit'
+                    ? 'Limite de 3 aparelhos atingido'
+                    : sessionGuard.reason === 'paused_by_operator'
+                    ? 'Novas conexões em pausa'
+                    : sessionGuard.reason === 'operator_disconnected'
+                    ? 'Sessão encerrada pelo operador'
+                    : 'Servidor com capacidade máxima'}
+                </h2>
+                <p className="text-sm text-[#4B5D59] mt-1 leading-relaxed">
+                  {sessionGuard.message}
+                </p>
+                {sessionGuard.activeDeviceLabel && (
+                  <p className="text-xs text-[#6B7E7A] mt-2">
+                    Aparelho ativo agora: <strong>{sessionGuard.activeDeviceLabel}</strong>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              {(sessionGuard.reason === 'residence_limit' ||
+                sessionGuard.reason === 'user_device_limit' ||
+                sessionGuard.reason === 'operator_disconnected') && (
+                <button
+                  type="button"
+                  disabled={sessionGuard.takeoverBusy}
+                  onClick={() => void sessionGuard.takeoverHere()}
+                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#0F2925] hover:bg-[#193E38] disabled:opacity-60 text-white text-sm font-bold cursor-pointer transition-colors"
+                >
+                  {sessionGuard.takeoverBusy ? 'Conectando...' : 'Usar neste aparelho'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={sessionGuard.takeoverBusy}
+                onClick={() => void sessionGuard.retryNow()}
+                className="flex-1 min-h-[44px] px-4 rounded-xl border border-[#DCE4E1] bg-[#F4F6F5] hover:bg-[#E7EEEC] disabled:opacity-60 text-[#182422] text-sm font-semibold cursor-pointer transition-colors"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <FamilyAccountModal
         open={showAccountModal}

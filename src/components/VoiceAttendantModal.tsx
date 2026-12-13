@@ -29,6 +29,8 @@ import {
   Check,
   ChevronLeft,
   RotateCw,
+  ScanFace,
+  AlertTriangle,
 } from 'lucide-react';
 import type {
   AttendantMessage,
@@ -37,6 +39,7 @@ import type {
   CrisisLogEntry,
   DetailedConsultationReport,
   MediaAnalysisResult,
+  PatientVisualMatch,
   SpecialistVoiceKey,
   TVConsultationState,
 } from '../types';
@@ -51,6 +54,10 @@ import {
   SPECIALIST_CATALOG,
   getRecommendedSpecialistForProfile,
 } from '../utils/specialistRouting';
+import {
+  listRegisteredChildFaceReferences,
+  loadChildReferencePhoto,
+} from '../utils/childReferencePhotos';
 
 export type AttendantSelectionMode = 'auto' | SpecialistVoiceKey;
 
@@ -113,6 +120,8 @@ interface VoiceAttendantModalProps {
   open: boolean;
   onClose: () => void;
   activeProfile: ChildProfile | null;
+  allProfiles?: ChildProfile[];
+  onSwitchChildProfile?: (childId: string) => void;
   caregiverName: string;
   onUpdateCaregiverName: (name: string) => void;
   initialSpecialist?: AttendantSelectionMode;
@@ -128,6 +137,8 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
   open,
   onClose,
   activeProfile,
+  allProfiles = [],
+  onSwitchChildProfile,
   caregiverName,
   onUpdateCaregiverName,
   initialSpecialist = 'auto',
@@ -226,6 +237,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     tvCount,
     sendStateToTV,
     sendSpeakToTV,
+    sendCameraFrameToTV,
     registerPhoneDevice,
   } = useTVCast({
     roomCode: phoneRoomCode || DEFAULT_TV_ROOM,
@@ -491,6 +503,14 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
           override?.comparisonWithPrevious ??
           lastAssistantMsg?.comparisonWithPrevious ??
           '',
+        patientVisualMatch:
+          override?.patientVisualMatch ?? lastAssistantMsg?.patientVisualMatch,
+        visualIdentitySummary:
+          override?.visualIdentitySummary ??
+          lastAssistantMsg?.visualIdentitySummary ??
+          '',
+        matchedChildName:
+          override?.matchedChildName ?? lastAssistantMsg?.matchedChildName ?? '',
         sessionCycle: override?.sessionCycle ?? lastAssistantMsg?.sessionCycle ?? sessionCycle,
         needsRepeatSession:
           override?.needsRepeatSession ??
@@ -521,7 +541,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     ]
   );
 
-  // Atualiza continuamente o estado da consulta (e mini frame da câmera) na Smart TV
+  // Sincroniza estado completo da consulta na Smart TV
   useEffect(() => {
     if (!open || !castToTV) return;
     const syncOnce = () => {
@@ -534,7 +554,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     syncOnce();
 
     if (!cameraActive) return;
-    const id = window.setInterval(syncOnce, 2200);
+    const id = window.setInterval(syncOnce, 3000);
     return () => window.clearInterval(id);
   }, [
     open,
@@ -544,6 +564,23 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     buildTVConsultationState,
     sendStateToTV,
   ]);
+
+  // Transmissão contínua de vídeo da câmera ao vivo para a Smart TV (~2 quadros por segundo via WebSocket)
+  useEffect(() => {
+    if (!open || !castToTV || !cameraActive) return;
+    const pushFrame = () => {
+      const frame = captureCameraFrame(340, 0.52);
+      if (frame) {
+        sendCameraFrameToTV(frame);
+      }
+    };
+    const firstId = window.setTimeout(pushFrame, 300);
+    const id = window.setInterval(pushFrame, 450);
+    return () => {
+      window.clearTimeout(firstId);
+      window.clearInterval(id);
+    };
+  }, [open, castToTV, cameraActive, captureCameraFrame, sendCameraFrameToTV]);
 
   const stopMicMonitor = () => {
     if (micRafRef.current !== null) {
@@ -639,6 +676,19 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
             questionText: m.questionText,
           }));
 
+        const activeChildFaceRef = capturedCameraImage
+          ? loadChildReferencePhoto(activeProfile?.id) || undefined
+          : undefined;
+        const registeredFacesList = capturedCameraImage
+          ? listRegisteredChildFaceReferences(
+              allProfiles.length > 0
+                ? allProfiles
+                : activeProfile
+                ? [activeProfile]
+                : []
+            )
+          : [];
+
         const response = await fetch('/api/ai/attendant', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -659,6 +709,8 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
             imageData: capturedCameraImage,
             previousImageData: previousCameraImage,
             imageMimeType: capturedCameraImage ? 'image/jpeg' : undefined,
+            childReferencePhoto: activeChildFaceRef,
+            registeredChildrenFaces: registeredFacesList,
             isHandsFree: Boolean(params.isHandsFree),
             sessionCycle: nextCycle,
             isRepeatSession: Boolean(params.isRepeat),
@@ -744,6 +796,18 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
             typeof data.comparisonWithPrevious === 'string'
               ? data.comparisonWithPrevious.trim()
               : '',
+          patientVisualMatch:
+            typeof data.patientVisualMatch === 'string'
+              ? (data.patientVisualMatch as PatientVisualMatch)
+              : undefined,
+          visualIdentitySummary:
+            typeof data.visualIdentitySummary === 'string'
+              ? data.visualIdentitySummary.trim()
+              : '',
+          matchedChildName:
+            typeof data.matchedChildName === 'string'
+              ? data.matchedChildName.trim()
+              : '',
           needsRepeatSession: needsRepeat,
           repeatReason:
             typeof data.repeatReason === 'string' ? data.repeatReason.trim() : '',
@@ -794,6 +858,9 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                 calmStatus,
                 evaluationSummary: assistantMsg.evaluationSummary || '',
                 comparisonWithPrevious: assistantMsg.comparisonWithPrevious || '',
+                patientVisualMatch: assistantMsg.patientVisualMatch,
+                visualIdentitySummary: assistantMsg.visualIdentitySummary,
+                matchedChildName: assistantMsg.matchedChildName,
                 sessionCycle: nextCycle,
                 needsRepeatSession: needsRepeat,
                 didSwitchSpecialist: didSwitch,
@@ -836,6 +903,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     },
     [
       activeProfile,
+      allProfiles,
       allowAutoHandoff,
       buildTVConsultationState,
       cameraActive,
@@ -1439,6 +1507,46 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                     Salvar
                   </button>
                 </form>
+              )}
+
+              {/* Alerta / Confirmação de Reconhecimento Facial e Realismo Visual */}
+              {lastAssistantMsg?.visualIdentitySummary && (
+                <div
+                  className={`rounded-xl px-3 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 border ${
+                    lastAssistantMsg.patientVisualMatch === 'match'
+                      ? 'bg-[#15453C] border-[#6EE7B7]/60 text-[#B7F7DF]'
+                      : 'bg-[#463110] border-[#F4C983] text-[#FFE4AD]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    {lastAssistantMsg.patientVisualMatch === 'match' ? (
+                      <ScanFace className="w-4 h-4 shrink-0 text-[#6EE7B7]" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-[#F4C983]" />
+                    )}
+                    <span>{lastAssistantMsg.visualIdentitySummary}</span>
+                  </span>
+                  {lastAssistantMsg.patientVisualMatch === 'other_registered_child' &&
+                    lastAssistantMsg.matchedChildName &&
+                    onSwitchChildProfile &&
+                    (() => {
+                      const targetChild = allProfiles.find(
+                        (p) =>
+                          p.name.toLowerCase() ===
+                          lastAssistantMsg.matchedChildName?.toLowerCase()
+                      );
+                      if (!targetChild) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onSwitchChildProfile(targetChild.id)}
+                          className="px-2.5 py-1 rounded-lg bg-[#F4C983] text-[#182422] text-xs font-bold cursor-pointer"
+                        >
+                          Trocar para {targetChild.name}
+                        </button>
+                      );
+                    })()}
+                </div>
               )}
 
               {/* Fala & Chamada Visual Notável para o Paciente */}
@@ -2059,6 +2167,22 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                 return (
                   <div key={msg.id} className="flex justify-start">
                     <div className="max-w-[98%] sm:max-w-[92%] rounded-3xl bg-white border border-[#DCE4E1] p-5 sm:p-6 space-y-4">
+                      {msg.visualIdentitySummary && (
+                        <div
+                          className={`rounded-xl px-3.5 py-2 text-xs font-bold flex items-center gap-2 border ${
+                            msg.patientVisualMatch === 'match'
+                              ? 'bg-[#ECF7F2] border-[#B6DFCD] text-[#185B46]'
+                              : 'bg-[#FDF6E8] border-[#E7C98F] text-[#7A4B0E]'
+                          }`}
+                        >
+                          {msg.patientVisualMatch === 'match' ? (
+                            <ScanFace className="w-4 h-4 shrink-0 text-[#2E6F67]" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 shrink-0 text-[#B87314]" />
+                          )}
+                          <span>{msg.visualIdentitySummary}</span>
+                        </div>
+                      )}
                       {msg.didSwitchSpecialist && (
                         <div className="rounded-xl bg-[#EAF3F1] border border-[#BFD9D2] px-3.5 py-2 text-xs font-bold text-[#16423B] flex items-center gap-2">
                           <ArrowRightLeft className="w-4 h-4 text-[#2E6F67] shrink-0" />

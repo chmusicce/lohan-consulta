@@ -13,6 +13,10 @@ import {
   ArrowUpRight,
   Headphones,
   PlayCircle,
+  Camera,
+  Upload,
+  ScanFace,
+  X,
 } from 'lucide-react';
 import type {
   ChildProfile,
@@ -29,6 +33,11 @@ import { AudioExplainButton } from './AudioExplainButton';
 import { stepNumberToSpecialist } from '../contexts/VoicePlayerContext';
 import { SpecialistAvatar } from './SpecialistAvatar';
 import { getRecommendedSpecialistForProfile } from '../utils/specialistRouting';
+import {
+  compressImageFileToFacePhoto,
+  loadChildReferencePhoto,
+  saveChildReferencePhoto,
+} from '../utils/childReferencePhotos';
 import type { AttendantSelectionMode } from './VoiceAttendantModal';
 import type { TutorialChapterId } from './VideoTutorialModal';
 
@@ -111,6 +120,10 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
   const [hyperfocuses, setHyperfocuses] = useState('');
   const [sensoryTriggers, setSensoryTriggers] = useState('');
   const [diagnosesAndMeds, setDiagnosesAndMeds] = useState('');
+  const [facePhotoDraft, setFacePhotoDraft] = useState<string | null>(null);
+  const [facePhotoBusy, setFacePhotoBusy] = useState(false);
+  const [facePhotoError, setFacePhotoError] = useState<string | null>(null);
+  const [faceVersion, setFaceVersion] = useState(0);
 
   const [isLoadingGuide, setIsLoadingGuide] = useState(false);
   const [guideError, setGuideError] = useState<string | null>(null);
@@ -137,6 +150,8 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
     setHyperfocuses('');
     setSensoryTriggers('');
     setDiagnosesAndMeds('');
+    setFacePhotoDraft(null);
+    setFacePhotoError(null);
     setGuideError(null);
     setIsEditing(true);
   };
@@ -152,8 +167,28 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
     setHyperfocuses(profile.hyperfocuses);
     setSensoryTriggers(profile.sensoryTriggers);
     setDiagnosesAndMeds(profile.diagnosesAndMeds);
+    setFacePhotoDraft(loadChildReferencePhoto(profile.id));
+    setFacePhotoError(null);
     setGuideError(null);
     setIsEditing(true);
+  };
+
+  const handleFacePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFacePhotoBusy(true);
+    setFacePhotoError(null);
+    try {
+      const compressed = await compressImageFileToFacePhoto(file);
+      setFacePhotoDraft(compressed);
+    } catch (err) {
+      setFacePhotoError(
+        err instanceof Error ? err.message : 'Não foi possível preparar a foto do rosto.'
+      );
+    } finally {
+      setFacePhotoBusy(false);
+    }
   };
 
   const fillExampleCesare = () => {
@@ -240,6 +275,8 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
       guideHistory: existing?.guideHistory,
     };
 
+    saveChildReferencePhoto(savedProfile.id, facePhotoDraft);
+    setFaceVersion((v) => v + 1);
     await onSaveProfile(savedProfile);
     onSelectProfile(savedProfile.id);
     setIsEditing(false);
@@ -260,7 +297,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                   : 'Privacidade isolada por família (100% gratuito)'}
               </span>
               <span aria-hidden="true">·</span>
-              <span>Até 5 aparelhos por criança</span>
+              <span>Até 3 aparelhos por criança e por residência (inclui TV)</span>
             </div>
             <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-balance leading-[1.15]">
               {activeProfile && !isEditing
@@ -299,7 +336,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                     )
                   ) : (
                     <span>
-                      Entre gratuitamente com sua conta Google para conectar até <strong>5 aparelhos</strong> da mesma família com total privacidade.
+                      Entre gratuitamente com sua conta Google para conectar até <strong>3 aparelhos</strong> na mesma residência (celulares e Smart TV).
                     </span>
                   )}
                 </div>
@@ -309,7 +346,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                   className="min-h-[40px] px-4 rounded-xl bg-[#F4C983] hover:bg-[#ECC074] text-[#182422] text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 self-start sm:self-auto"
                 >
                   {cloudStatus.signedIn
-                    ? 'Gerenciar 5 Aparelhos e Convite'
+                    ? 'Gerenciar 3 Aparelhos e Convite'
                     : 'Entrar / Convidar Família'}
                 </button>
               </div>
@@ -495,6 +532,68 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                 placeholder="Ex: 5 anos"
                 className="w-full min-h-[48px] px-4 rounded-xl border border-[#CBD8D3] bg-[#FAFCFB] text-[#182422] text-base focus:outline-none focus:ring-2 focus:ring-[#2E6F67]"
               />
+            </div>
+          </div>
+
+          {/* Foto de Referência para Reconhecimento Facial na Consulta ao Vivo */}
+          <div className="rounded-2xl bg-[#EAF3F1] border border-[#BFD9D2] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="w-20 h-20 rounded-2xl bg-white border-2 border-[#2E6F67]/40 overflow-hidden flex items-center justify-center shrink-0">
+              {facePhotoDraft ? (
+                <img
+                  src={facePhotoDraft}
+                  alt="Foto de referência facial da criança"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ScanFace className="w-9 h-9 text-[#2E6F67]" />
+              )}
+            </div>
+            <div className="flex-1 space-y-2">
+              <div>
+                <div className="text-sm font-bold text-[#0F2925] flex items-center gap-1.5">
+                  <ScanFace className="w-4 h-4 text-[#2E6F67]" />
+                  <span>Foto do rosto para reconhecimento facial na câmera (Recomendado)</span>
+                </div>
+                <p className="text-xs text-[#394A47] leading-relaxed mt-0.5">
+                  Salve uma foto nítida do rosto da criança. Na consulta ao vivo, a câmera reconhecerá automaticamente qual paciente está na tela e nunca confundirá com adultos ou quadros. Fica guardada com privacidade só neste aparelho.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-[#0F2925] hover:bg-[#193E38] text-white text-xs font-bold cursor-pointer">
+                  <Camera className="w-3.5 h-3.5 text-[#F4C983]" />
+                  <span>{facePhotoBusy ? 'Salvando...' : 'Tirar Foto do Rosto'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    onChange={(e) => void handleFacePhotoFileChange(e)}
+                    className="hidden"
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-[#F4F6F5] border border-[#BFD9D2] text-[#0F2925] text-xs font-bold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5 text-[#2E6F67]" />
+                  <span>Escolher da Galeria</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleFacePhotoFileChange(e)}
+                    className="hidden"
+                  />
+                </label>
+                {facePhotoDraft && (
+                  <button
+                    type="button"
+                    onClick={() => setFacePhotoDraft(null)}
+                    className="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-xl border border-[#E5D3D3] bg-white text-[#9E3535] text-xs font-semibold cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Remover foto</span>
+                  </button>
+                )}
+              </div>
+              {facePhotoError && (
+                <p className="text-xs font-semibold text-[#8E2A2A]">{facePhotoError}</p>
+              )}
             </div>
           </div>
 
@@ -716,20 +815,58 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
           {/* Resumo do Perfil Ativo + Ações Rápidas */}
           <div className="bg-white rounded-3xl border border-[#DCE4E1] p-6 sm:p-8 space-y-6">
             <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2 text-sm text-[#4B5D59]">
-                  <span className="font-bold text-[#2E6F67]">Perfil em acompanhamento</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{activeProfile.age}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Suporte Nível {activeProfile.supportLevel}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Fala: {activeProfile.speechLevel}</span>
+              <div className="flex items-start gap-4">
+                {(() => {
+                  const savedFace = faceVersion >= 0 ? loadChildReferencePhoto(activeProfile.id) : null;
+                  return savedFace ? (
+                    <img
+                      src={savedFace}
+                      alt={`Foto facial de ${activeProfile.name}`}
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-[#2E6F67] shrink-0"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => startEditProfile(activeProfile)}
+                      title="Cadastrar foto facial para reconhecimento pela câmera"
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 border-dashed border-[#BFD9D2] bg-[#EAF3F1] hover:bg-[#DCECE7] text-[#2E6F67] flex flex-col items-center justify-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <ScanFace className="w-6 h-6" />
+                      <span className="text-[10px] font-bold leading-tight text-center px-1">
+                        Foto facial
+                      </span>
+                    </button>
+                  );
+                })()}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-[#4B5D59]">
+                    <span className="font-bold text-[#2E6F67]">Perfil em acompanhamento</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeProfile.age}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Suporte Nível {activeProfile.supportLevel}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Fala: {activeProfile.speechLevel}</span>
+                    {loadChildReferencePhoto(activeProfile.id) && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#185B46]">
+                          <ScanFace className="w-3.5 h-3.5" />
+                          Reconhecimento facial ativo
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-bold text-[#182422]">
+                    {activeProfile.name}
+                  </h2>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#182422]">
-                  {activeProfile.name}
-                </h2>
-                <div className="pt-2 grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-[#394A47]">
+              </div>
+              <div className="hidden" />
+            </div>
+            <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
+              <div className="space-y-2 flex-1">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-[#394A47]">
                   <div>
                     <span className="block font-bold text-[#182422]">Hiperfocos</span>
                     <span>{activeProfile.hyperfocuses || 'Não informado'}</span>

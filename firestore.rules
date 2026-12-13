@@ -92,7 +92,7 @@ service cloud.firestore {
         && data.hyperfocuses is string && data.hyperfocuses.size() <= 400
         && data.sensoryTriggers is string && data.sensoryTriggers.size() <= 400
         && data.diagnosesAndMeds is string && data.diagnosesAndMeds.size() <= 500
-        && data.maxDevices == 5
+        && data.maxDevices in [3, 5]
         && data.deviceCount is int && data.deviceCount >= 0 && data.deviceCount <= 5
         && isValidId(data.inviteCode) && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 12
         && data.routineNowTitle is string && data.routineNowTitle.size() <= 120
@@ -317,7 +317,7 @@ service cloud.firestore {
           && incoming().registeredByUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().lastSeenAt == request.time
-          && get(/databases/$(database)/documents/childAccounts/$(childId)).data.deviceCount < 5
+          && get(/databases/$(database)/documents/childAccounts/$(childId)).data.deviceCount < 3
           && getAfter(/databases/$(database)/documents/childAccounts/$(childId)).data.deviceCount
             == get(/databases/$(database)/documents/childAccounts/$(childId)).data.deviceCount + 1;
         allow update: if isValidId(childId)

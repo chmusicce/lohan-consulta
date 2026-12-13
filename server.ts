@@ -21,7 +21,7 @@ app.use(express.json({ limit: '50mb' }));
 app.use('/api', (req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') {
     res.sendStatus(204);
     return;
@@ -1284,6 +1284,8 @@ app.post('/api/ai/attendant', async (req, res) => {
       imageData,
       imageMimeType,
       previousImageData,
+      childReferencePhoto,
+      registeredChildrenFaces,
       isHandsFree = false,
       sessionCycle = 1,
       isRepeatSession = false,
@@ -1301,6 +1303,13 @@ app.post('/api/ai/attendant', async (req, res) => {
       imageData?: string;
       imageMimeType?: string;
       previousImageData?: string;
+      childReferencePhoto?: string;
+      registeredChildrenFaces?: Array<{
+        childId: string;
+        childName: string;
+        age?: string;
+        photoDataUrl: string;
+      }>;
       isHandsFree?: boolean;
       sessionCycle?: number;
       isRepeatSession?: boolean;
@@ -1405,57 +1414,97 @@ Avalie o comportamento e a situação descritos AGORA:
     const hasPreviousImage = Boolean(previousImageData && hasImage);
     const hasAudio = Boolean(audioData && audioMimeType);
     const safeSessionCycle = Math.max(1, Number(sessionCycle) || 1);
+    const childAgeLabel =
+      profile && typeof profile.age === 'string' && profile.age.trim()
+        ? profile.age.trim()
+        : 'criança';
+    const validRegisteredFaces = Array.isArray(registeredChildrenFaces)
+      ? registeredChildrenFaces
+          .filter(
+            (item) =>
+              item &&
+              typeof item.childName === 'string' &&
+              item.childName.trim().length > 0 &&
+              typeof item.photoDataUrl === 'string' &&
+              item.photoDataUrl.startsWith('data:image/')
+          )
+          .slice(0, 4)
+      : [];
+    const hasActiveRefPhoto = Boolean(
+      childReferencePhoto &&
+        typeof childReferencePhoto === 'string' &&
+        childReferencePhoto.startsWith('data:image/')
+    );
+
+    const visualRealismInstruction = hasImage
+      ? `VERIFICAÇÃO VISUAL RIGOROSA DE REALISMO, IDADE E RECONHECIMENTO FACIAL (REGRA ABSOLUTA — NUNCA FINGIR):
+Você recebeu a imagem real da câmera agora. Antes de falar qualquer palavra, verifique HONESTAMENTE quem ou o que realmente aparece na câmera:
+1. ADULTO VS. CRIANÇA: O perfil selecionado é "${childName}" (${childAgeLabel}). Se quem aparece na câmera for claramente uma PESSOA ADULTA (traços faciais adultos, rosto maduro, barba/cabelo/proporções de adulto, cuidador ou adulto em quadro/tela), JAMAÍS confunda com uma criança e NUNCA fale em "patientSpeech" como se estivesse falando com a criança "${childName}" (ex: NUNCA diga "Oi ${childName}, meu querido!").
+   - Nesse caso, marque "patientVisualMatch": "adult_detected", informe claramente em "visualIdentitySummary" (ex: "Pessoa adulta identificada na câmera — aguardando posicionar ${childName}") e fale de forma natural e realista diretamente com o adulto/acompanhante em "patientSpeech" e "caregiverGuidance" pedindo para apontar a câmera para ${childName} ao vivo!
+2. FOTO IMPRESSA, QUADRO OU TELA ESTÁTICA VS. PESSOA AO VIVO: Se a câmera estiver apontando para uma fotografia impressa, porta-retrato, quadro na parede ou tela de celular/TV exibindo uma foto parada (bordas de quadro/tela, reflexo de papel/vidro, falta de profundidade real ou pessoa totalmente congelada entre IMAGEM 1 e IMAGEM 2), marque "patientVisualMatch": "static_photo_detected" (ou "adult_detected" se for retrato de um adulto), avise com clareza e respeito que é uma imagem parada/quadro e NÃO fale como se a criança estivesse ali ao vivo.
+3. RECONHECIMENTO FACIAL DAS CRIANÇAS CADASTRADAS:
+${hasActiveRefPhoto || validRegisteredFaces.length > 0
+  ? `Foram anexadas foto(s) de referência facial cadastrada(s) da família (${validRegisteredFaces.map((f) => `${f.childName}${f.age ? ` (${f.age})` : ''}`).join(', ') || childName}). Compare os traços faciais da criança na câmera ao vivo com as fotos de referência:
+   - Se corresponder ao perfil ativo "${childName}": marque "patientVisualMatch": "match", "matchedChildName": "${childName}", e em "visualIdentitySummary" escreva ex: "Paciente identificado ao vivo: ${childName}".
+   - Se corresponder a OUTRA criança cadastrada nas fotos de referência: marque "patientVisualMatch": "other_registered_child", coloque o nome exato em "matchedChildName", avise o acompanhante para trocar o perfil para essa criança e dirija-se a ela pelo nome correto!
+   - Se aparecer uma criança real mas o rosto NÃO parecer com a foto de referência de "${childName}": marque "patientVisualMatch": "unrecognized_child" e peça gentilmente ao acompanhante para confirmar se é ${childName} ou atualizar a foto de referência no perfil.`
+  : `Não há foto de referência facial cadastrada ainda para ${childName}. Verifique pela idade aparente: se for claramente uma criança real ao vivo compatível com "${childName}" (${childAgeLabel}), marque "patientVisualMatch": "match", "matchedChildName": "${childName}". Se não houver ninguém visível no enquadramento, marque "patientVisualMatch": "no_person_visible".`}
+
+CÂMERA AO VIVO — OBSERVAÇÃO MÁXIMA DO COMPORTAMENTO REAL:
+Quando o paciente real estiver visível ao vivo:
+- Expressão facial e olhar: direção do olhar, contato visual, olhos, sobrancelhas/testa relaxadas ou tensas, sorriso, choro, bocejo, vocalização.
+- Postura corporal e movimentos: corpo relaxado, aconchegado, encolhido ou tenso; balanço corporal (rocking), movimento de mãos/braços (flapping/estereotipias), mãos tapando ouvidos/olhos, posição na rede/sofá/chão/colo.
+- Relação com ambiente e objetos: foco em brinquedo, objeto de conforto, luz, pessoas ao redor.
+${hasPreviousImage ? '- EVOLUÇÃO EM TEMPO REAL: Compare a IMAGEM 1 (alguns segundos antes) com a IMAGEM 2 (AGORA) para detectar mudanças reais de movimento, postura, olhar ou relaxamento — ou se a cena é uma foto congelada!' : ''}`
+      : 'Sem câmera ligada nesta rodada: defina "patientVisualMatch": "no_camera", "visualIdentitySummary": "", "matchedChildName": "" e baseie-se fielmente no áudio e no relato abaixo.';
 
     const prompt = `${routingInstruction}
 
 ${caregiverInstruction}
 
-MODO CONSULTA AO VIVO PELA CÂMERA E NA TV (ATUAÇÃO MUITO NOTÁVEL PARA O PACIENTE + OBSERVAÇÃO COMPORTAMENTAL PROFUNDA + ORIENTAÇÃO AO ACOMPANHANTE):
+MODO CONSULTA AO VIVO PELA CÂMERA E NA TV (MÁXIMO REALISMO + OBSERVAÇÃO COMPORTAMENTAL PROFUNDA + ORIENTAÇÃO AO ACOMPANHANTE):
 Você está em consulta ao vivo pela câmera do celular e aparecendo com sua imagem em tela grande na Smart TV na frente de ${childName} e de ${cleanCaregiverName || 'seu acompanhante'}.
 ${isHandsFree ? 'ESCUTA CONTÍNUA SEM APERTAR NADA ATIVA: O acompanhante e o paciente estão conversando naturalmente ao vivo com você. Responda de forma fluida, acolhedora e interativa, incentivando respostas curtas para manter o diálogo vivo!' : ''}
-${hasImage ? `CÂMERA AO VIVO ATIVA — OBSERVAÇÃO MÁXIMA DO COMPORTAMENTO DO PACIENTE (OBRIGATÓRIO):
-Observe com MÁXIMA ATENÇÃO cada detalhe visível do comportamento de ${childName} na(s) imagem(ns):
-- Expressão facial e olhar: direção do olhar, contato visual, olhos abertos/fechados, sobrancelhas/testa relaxadas ou tensas, boca (sorriso, bico, choro, bocejo, vocalização).
-- Postura corporal e movimentos: corpo relaxado, aconchegado, encolhido ou tenso; balanço corporal (rocking), movimento de mãos/braços (flapping/estereotipias), mãos tapando ouvidos/olhos, posição na rede/sofá/chão/colo.
-- Relação com ambiente e objetos: foco em algum objeto de conforto, brinquedo, tela, luz, presença de outras pessoas ao redor.
-- Sinais de regulação sensorial e emocional: micro-sinais de tranquilidade e abertura OU sinais precoces de desconforto/sobrecarga.
-${hasPreviousImage ? '- EVOLUÇÃO EM TEMPO REAL: Compare a IMAGEM 1 (alguns segundos antes) com a IMAGEM 2 (AGORA) para detectar mudanças reais de movimento, postura, olhar ou relaxamento!' : ''}
-Cite concretamente em "patientSpeech" e "evaluationSummary" os sinais reais que você acabou de observar no comportamento de ${childName}!` : 'Sem câmera ligada nesta rodada: baseie-se fielmente no áudio e no relato abaixo.'}
+${visualRealismInstruction}
 ${isRepeatSession ? `REPETIÇÃO DE SESSÃO (Ciclo #${safeSessionCycle}): O paciente ainda NÃO ficou totalmente calmo na rodada anterior. Mude suavemente a estratégia, dê um comando visual bem chamativo e acolhedor para ${childName} na TV/tela e ajude a acalmar passo a passo até estabilizar.` : `Ciclo da sessão atual: #${safeSessionCycle}.`}
 
 Toda resposta DEVE cumprir:
 1) SE HOUVE TROCA DE ESPECIALISTA ("routedSpecialistKey" diferente de "${activeSpecKey}"):
    Explique em 1 frase natural por que entrou agora.
-2) INTERAÇÃO NOTÁVEL DIRETAMENTE COM O PACIENTE ("patientSpeech" + "interactionCue"):
-   Fale de forma calorosa, pausada, expressiva e envolvente diretamente com "${childName}", conectando com o comportamento que aparece na câmera ou no relato e usando o hiperfoco como ponte quando ajudar. Em "interactionCue", crie uma frase curtinha e lúdica que vai aparecer GIGANTE na TV para prender a atenção calma da criança (ex: "Olhe para o meu sorriso e respire devagar").
+2) REALISMO ABSOLUTO EM "patientSpeech" E "interactionCue":
+   - Se o paciente criança estiver visível ("match" ou sem câmera): fale de forma calorosa, pausada, expressiva e envolvente diretamente com "${childName}", conectando com o comportamento real observado e criando em "interactionCue" uma frase curtinha e lúdica para aparecer grande na TV.
+   - Se a câmera mostrar um ADULTO, FOTO PARADA/QUADRO ou NINGUÉM ("adult_detected", "static_photo_detected", "no_person_visible"): seja 100% realista e honesto! Em "patientSpeech" fale diretamente com ${cleanCaregiverName || 'o acompanhante'} avisando o que a câmera está vendo (ex: "Estou vendo uma pessoa adulta / uma foto parada na câmera — quando quiser, aponte a câmera para o ${childName} ao vivo para eu acompanhar o comportamento dele!"), e em "interactionCue" coloque um aviso curto e claro (ex: "Posicione a câmera em ${childName}").
 3) ORIENTAÇÃO PRÁTICA AO ACOMPANHANTE ("caregiverGuidance"):
-   Explique ao acompanhante (${cleanCaregiverName || 'você'}) o que você observou no comportamento agora e exatamente o que fazer com ${childName}, terminando com 1 pergunta curta e fácil de responder em voz alta.
+   Explique ao acompanhante (${cleanCaregiverName || 'você'}) exatamente o que você observou de verdade agora e o próximo passo prático, terminando com 1 pergunta curta e fácil de responder em voz alta.
 4) AVALIAÇÃO COMPORTAMENTAL DETALHADA E COMPARATIVA ("calmStatus", "evaluationSummary", "comparisonWithPrevious", "needsRepeatSession", "repeatReason"):
-   Descreva em "evaluationSummary" os sinais comportamentais concretos observados (expressão, olhar, postura, mãos, regulação) e compare com as avaliações anteriores abaixo dizendo honestamente se já está totalmente calmo ("calmo"), melhorando mas ainda em regulação ("em_regulacao"), ou agitado ("agitado"). Sempre que NÃO estiver "calmo", marque "needsRepeatSession" = true para permitir repetir a sessão até acalmar totalmente.
+   Descreva em "evaluationSummary" os sinais reais observados na câmera/relato sem inventar nada. Sempre que o paciente real NÃO estiver "calmo", marque "needsRepeatSession" = true.
 
 REGRA CONTRA INVENÇÕES:
-- Baseie-se APENAS no que aparece na câmera (se houver), no áudio/texto enviado agora, no histórico e no perfil. Nunca invente fatos ou comportamentos não observados.
+- Baseie-se APENAS no que aparece na câmera (se houver), no áudio/texto enviado agora, no histórico e no perfil. Nunca finja ver uma criança quando a câmera mostra um adulto, quadro ou ambiente vazio.
 - SOMENTE se o áudio anexo estiver mudo/ininteligível e sem câmera nem texto útil, escreva em "understoodQuestion" "Áudio não compreendido com clareza" e peça para repetir.
 
 Campos obrigatórios:
-1. "understoodQuestion": resumo fiel do áudio/texto/comportamento observado na câmera.
+1. "understoodQuestion": resumo fiel do áudio/texto/cena real observada na câmera.
 2. "detectedCaregiverName": primeiro nome se descoberto agora; senão "".
 3. "routedSpecialistKey": chave válida ("atendente", "to", "psico", "fono", "psiquiatra", "pedagoga", "nutri").
 4. "specialistName": nome e área exatos do profissional escolhido.
 5. "routingReason": 1 frase curta explicando a entrada deste profissional agora.
-6. "interactionCue": frase bem curta e marcante para aparecer grande na TV para "${childName}" (máximo 55 caracteres).
-7. "patientSpeech": fala direta, expressiva e calma do profissional para "${childName}" (1 a 2 frases calorosas, sem markdown).
-8. "caregiverGuidance": orientação direta ao acompanhante (2 a 3 frases práticas, terminando com 1 pergunta curta fácil de responder falando).
-9. "calmStatus": exatamente "calmo", "em_regulacao" ou "agitado".
-10. "evaluationSummary": observação comportamental objetiva de 1 a 2 frases (expressão facial, olhar, postura, mãos e nível de regulação de "${childName}" agora).
-11. "comparisonWithPrevious": comparação objetiva de 1 a 2 frases entre o comportamento observado agora e os momentos/consultas anteriores.
-12. "needsRepeatSession": true se ainda NÃO estiver totalmente calmo ("em_regulacao" ou "agitado"); false se estiver "calmo".
-13. "repeatReason": se "needsRepeatSession" for true, 1 frase curta sugerindo o foco da próxima repetição; se false, "".
-14. "spokenExplanation": fala única contínua e natural juntando (se houve troca, 1 frase curta de entrada) + a fala notável para o paciente + a orientação para o acompanhante (no máximo ~520 caracteres, fluida para voz alta, sem asteriscos ou colchetes).
-15. "practicalSummarySteps": 3 passos curtos e práticos para aplicar agora.
-16. "followUpSuggestions": EXATAMENTE 2 ou 3 respostas curtas em 1ª pessoa do acompanhante.
+6. "patientVisualMatch": exatamente um de "match", "adult_detected", "static_photo_detected", "other_registered_child", "unrecognized_child", "no_person_visible", "no_camera".
+7. "visualIdentitySummary": frase curta (máximo 90 caracteres) resumindo a identificação visual na câmera (ou "" se "no_camera").
+8. "matchedChildName": nome exato da criança identificada na câmera se reconhecida, senão "".
+9. "interactionCue": frase bem curta e marcante para aparecer grande na TV (máximo 55 caracteres).
+10. "patientSpeech": fala direta e 100% realista (1 a 2 frases, sem markdown).
+11. "caregiverGuidance": orientação direta ao acompanhante (2 a 3 frases práticas, terminando com 1 pergunta curta fácil de responder falando).
+12. "calmStatus": exatamente "calmo", "em_regulacao" ou "agitado".
+13. "evaluationSummary": observação comportamental objetiva de 1 a 2 frases do que está realmente visível/relatado agora.
+14. "comparisonWithPrevious": comparação objetiva de 1 a 2 frases entre o momento atual e os momentos/consultas anteriores.
+15. "needsRepeatSession": true se ainda NÃO estiver totalmente calmo ("em_regulacao" ou "agitado"); false se estiver "calmo".
+16. "repeatReason": se "needsRepeatSession" for true, 1 frase curta sugerindo o foco da próxima repetição; se false, "".
+17. "spokenExplanation": fala única contínua e natural juntando (se houve troca, 1 frase curta de entrada) + a fala realista + a orientação para o acompanhante (no máximo ~520 caracteres, fluida para voz alta, sem asteriscos ou colchetes).
+18. "practicalSummarySteps": 3 passos curtos e práticos para aplicar agora.
+19. "followUpSuggestions": EXATAMENTE 2 ou 3 respostas curtas em 1ª pessoa do acompanhante.
 
-${profile ? `Perfil do paciente em atendimento:\n${formatProfileSummary(profile)}` : 'Nenhum paciente cadastrado ainda (interaja de forma acolhedora).'}
+${profile ? `Perfil do paciente selecionado:\n${formatProfileSummary(profile)}` : 'Nenhum paciente cadastrado ainda (interaja de forma acolhedora).'}
 
 Avaliações das consultas anteriores para comparação:
 ${prevEvalContext}
@@ -1463,15 +1512,46 @@ ${prevEvalContext}
 Histórico recente da conversa:
 ${historyContext}
 
-${hasPreviousImage ? 'IMAGEM 1 (alguns segundos atrás) e IMAGEM 2 (AGORA) capturadas ao vivo pela câmera do celular anexadas para observar o comportamento e a evolução do paciente.' : hasImage ? 'Imagem ao vivo capturada agora pela câmera do celular anexada para sua observação comportamental.' : ''}
+${hasPreviousImage ? 'IMAGEM 1 (alguns segundos atrás) e IMAGEM 2 (AGORA) capturadas ao vivo pela câmera do celular anexadas para observar o comportamento, verificar se é pessoa real ao vivo (não foto parada/adulto) e comparar evolução.' : hasImage ? 'Imagem ao vivo capturada agora pela câmera do celular anexada para verificação visual e observação comportamental.' : ''}
 ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (captação prévia: "${questionText.trim()}").` : 'O acompanhante enviou áudio anexo. Ouça com atenção.') : `Fala/relato do acompanhante agora: "${questionText?.trim() || 'Avaliação comportamental visual pela câmera ao vivo.'}"`}`;
 
     const parts: Array<Record<string, unknown>> = [];
+    if (hasImage) {
+      if (validRegisteredFaces.length > 0) {
+        for (const face of validRegisteredFaces) {
+          const cleanRef = face.photoDataUrl.includes(',')
+            ? face.photoDataUrl.split(',')[1]
+            : face.photoDataUrl;
+          parts.push({
+            text: `FOTO DE REFERÊNCIA FACIAL CADASTRADA — Criança: "${face.childName}"${face.age ? ` (${face.age})` : ''}:`,
+          });
+          parts.push({
+            inlineData: {
+              mimeType: 'image/jpeg',
+              data: cleanRef,
+            },
+          });
+        }
+      } else if (hasActiveRefPhoto && childReferencePhoto) {
+        const cleanRef = childReferencePhoto.includes(',')
+          ? childReferencePhoto.split(',')[1]
+          : childReferencePhoto;
+        parts.push({
+          text: `FOTO DE REFERÊNCIA FACIAL CADASTRADA DO PACIENTE ATIVO "${childName}" (${childAgeLabel}):`,
+        });
+        parts.push({
+          inlineData: {
+            mimeType: 'image/jpeg',
+            data: cleanRef,
+          },
+        });
+      }
+    }
     if (hasPreviousImage && previousImageData) {
       const cleanPrevImg = previousImageData.includes(',')
         ? previousImageData.split(',')[1]
         : previousImageData;
-      parts.push({ text: 'IMAGEM 1 (comportamento observado alguns segundos antes):' });
+      parts.push({ text: 'IMAGEM 1 DA CÂMERA AO VIVO (alguns segundos antes):' });
       parts.push({
         inlineData: {
           mimeType: (imageMimeType || 'image/jpeg').split(';')[0],
@@ -1481,9 +1561,11 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
     }
     if (hasImage && imageData) {
       const cleanImg = imageData.includes(',') ? imageData.split(',')[1] : imageData;
-      if (hasPreviousImage) {
-        parts.push({ text: 'IMAGEM 2 (comportamento observado AGORA):' });
-      }
+      parts.push({
+        text: hasPreviousImage
+          ? 'IMAGEM 2 DA CÂMERA AO VIVO (AGORA):'
+          : 'IMAGEM DA CÂMERA AO VIVO (AGORA):',
+      });
       parts.push({
         inlineData: {
           mimeType: (imageMimeType || 'image/jpeg').split(';')[0],
@@ -1502,6 +1584,16 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
     }
     parts.push({ text: prompt });
 
+    const validVisualMatches = [
+      'match',
+      'adult_detected',
+      'static_photo_detected',
+      'other_registered_child',
+      'unrecognized_child',
+      'no_person_visible',
+      'no_camera',
+    ];
+
     const schema = {
       type: Type.OBJECT,
       properties: {
@@ -1513,6 +1605,12 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
         },
         specialistName: { type: Type.STRING },
         routingReason: { type: Type.STRING },
+        patientVisualMatch: {
+          type: Type.STRING,
+          enum: validVisualMatches,
+        },
+        visualIdentitySummary: { type: Type.STRING },
+        matchedChildName: { type: Type.STRING },
         interactionCue: { type: Type.STRING },
         patientSpeech: { type: Type.STRING },
         caregiverGuidance: { type: Type.STRING },
@@ -1540,6 +1638,9 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
         'routedSpecialistKey',
         'specialistName',
         'routingReason',
+        'patientVisualMatch',
+        'visualIdentitySummary',
+        'matchedChildName',
         'interactionCue',
         'patientSpeech',
         'caregiverGuidance',
@@ -1558,7 +1659,10 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
       ai,
       { parts },
       schema,
-      { hasMedia: hasAudio || hasImage }
+      {
+        hasMedia: hasAudio || hasImage,
+        preferProModel: hasImage,
+      }
     );
 
     const rawRouted = String(data.routedSpecialistKey || '');
@@ -1571,6 +1675,13 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
 
     const didSwitchSpecialist = resolvedKey !== activeSpecKey;
     const resolvedProfile = SPECIALIST_VOICE_PROFILES[resolvedKey] || SPECIALIST_VOICE_PROFILES.atendente;
+
+    const rawVisualMatch = String(data.patientVisualMatch || (hasImage ? 'match' : 'no_camera'));
+    const patientVisualMatch = validVisualMatches.includes(rawVisualMatch)
+      ? rawVisualMatch
+      : hasImage
+      ? 'match'
+      : 'no_camera';
 
     const rawCalm = String(data.calmStatus || 'em_regulacao');
     const calmStatus =
@@ -1600,6 +1711,15 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
       previousSpecialistKey: activeSpecKey,
       previousSpecialistLabel: activeSpec.label,
       didSwitchSpecialist,
+      patientVisualMatch,
+      visualIdentitySummary:
+        typeof data.visualIdentitySummary === 'string'
+          ? data.visualIdentitySummary.trim()
+          : '',
+      matchedChildName:
+        typeof data.matchedChildName === 'string'
+          ? data.matchedChildName.trim()
+          : '',
       calmStatus,
       needsRepeatSession,
       sessionCycle: safeSessionCycle,
@@ -1991,6 +2111,41 @@ app.post('/api/tv-cast/confirm-tv', (req, res) => {
   res.json({ ok: true, state: room.state });
 });
 
+app.post('/api/tv-cast/frame', (req, res) => {
+  const body = (req.body || {}) as {
+    roomCode?: string;
+    phoneId?: string;
+    frame?: string;
+  };
+  const code = normalizeRoomCode(typeof body.roomCode === 'string' ? body.roomCode : DEFAULT_TV_ROOM);
+  const frame = typeof body.frame === 'string' ? body.frame : '';
+  if (!frame.startsWith('data:image/') || frame.length > 350_000) {
+    res.status(400).json({ ok: false });
+    return;
+  }
+  const room = getOrCreateTVRoom(code);
+  room.lastActivity = Date.now();
+  if (typeof body.phoneId === 'string' && body.phoneId.trim()) {
+    room.httpPhoneHeartbeats.set(body.phoneId.trim().slice(0, 64), Date.now());
+  }
+  if (!room.state.consultation) {
+    room.state.consultation = {
+      active: true,
+      specialistKey: 'atendente',
+      specialistLabel: SPECIALIST_VOICE_PROFILES.atendente.label,
+      cameraActive: true,
+      cameraPreviewDataUrl: frame,
+      updatedAt: Date.now(),
+    };
+  } else {
+    room.state.consultation.cameraActive = true;
+    room.state.consultation.cameraPreviewDataUrl = frame;
+    room.state.consultation.updatedAt = Date.now();
+  }
+  broadcastTVRoom(room, 'room:camera_frame', { frame, ts: Date.now() });
+  res.json({ ok: true });
+});
+
 app.post('/api/tv-cast/register-phone', (req, res) => {
   const body = (req.body || {}) as {
     roomCode?: string;
@@ -2008,6 +2163,391 @@ app.post('/api/tv-cast/register-phone', (req, res) => {
     broadcastTVRoom(room, 'room:state', room.state);
   }
   res.json({ ok: true, state: room.state });
+});
+
+// Controle de Conexões ao Vivo (Anti-sobrecarga + Máx. 3 aparelhos por usuário + Máx. 3 por residência)
+const OPERATOR_OWNER_EMAIL = 'fgeraldooliveira@gmail.com';
+const SESSION_TTL_MS = 38_000;
+
+interface LiveAppSession {
+  sessionId: string;
+  deviceId: string;
+  userKey: string;
+  userLabel: string;
+  userEmail: string;
+  deviceLabel: string;
+  residenceHash: string;
+  isOwner: boolean;
+  connectedAt: number;
+  lastSeenAt: number;
+}
+
+const activeAppSessions = new Map<string, LiveAppSession>();
+const kickedSessions = new Map<string, number>();
+
+const operatorConnectionSettings = {
+  maxGlobalOnlineUsers: 60,
+  maxDevicesPerUser: 3,
+  maxPerResidence: 3,
+  pauseNewConnections: false,
+};
+
+let cachedFirebaseWebApiKey: string | null = null;
+function getFirebaseWebApiKey(): string {
+  if (cachedFirebaseWebApiKey !== null) return cachedFirebaseWebApiKey;
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { apiKey?: string };
+      cachedFirebaseWebApiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey : '';
+      return cachedFirebaseWebApiKey;
+    }
+  } catch {
+    // Ignore config read error
+  }
+  cachedFirebaseWebApiKey = '';
+  return '';
+}
+
+const verifiedTokenCache = new Map<string, { email: string; verified: boolean; exp: number }>();
+
+async function verifyFirebaseIdTokenEmail(
+  idToken: string
+): Promise<{ email: string; verified: boolean } | null> {
+  if (!idToken || idToken.length < 40) return null;
+  const now = Date.now();
+  const cached = verifiedTokenCache.get(idToken);
+  if (cached && cached.exp > now) {
+    return { email: cached.email, verified: cached.verified };
+  }
+  const apiKey = getFirebaseWebApiKey();
+  if (!apiKey) return null;
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      users?: Array<{ email?: string; emailVerified?: boolean }>;
+    };
+    const u = data.users?.[0];
+    if (!u?.email) return null;
+    const result = {
+      email: u.email.toLowerCase(),
+      verified: Boolean(u.emailVerified),
+    };
+    verifiedTokenCache.set(idToken, { ...result, exp: now + 5 * 60 * 1000 });
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+async function verifyOperatorFromRequest(req: express.Request): Promise<boolean> {
+  const authHeader = String(req.headers.authorization || '');
+  if (!authHeader.startsWith('Bearer ')) return false;
+  const token = authHeader.slice(7).trim();
+  const info = await verifyFirebaseIdTokenEmail(token);
+  return Boolean(info && info.verified && info.email === OPERATOR_OWNER_EMAIL);
+}
+
+function getResidenceHash(req: express.Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  let ip = '';
+  if (typeof fwd === 'string' && fwd.trim()) {
+    ip = fwd.split(',')[0].trim();
+  } else if (Array.isArray(fwd) && fwd[0]) {
+    ip = fwd[0].split(',')[0].trim();
+  } else {
+    ip = req.socket?.remoteAddress || 'unknown';
+  }
+  const normalized = ip.replace(/^::ffff:/i, '');
+  return `res_${crypto.createHash('sha256').update(`lohan_res::${normalized}`).digest('hex').slice(0, 10)}`;
+}
+
+function pruneExpiredAppSessions() {
+  const now = Date.now();
+  for (const [id, sess] of activeAppSessions.entries()) {
+    if (now - sess.lastSeenAt > SESSION_TTL_MS) {
+      activeAppSessions.delete(id);
+    }
+  }
+  for (const [id, ts] of kickedSessions.entries()) {
+    if (now - ts > 15 * 60 * 1000) {
+      kickedSessions.delete(id);
+    }
+  }
+}
+
+app.post('/api/sessions/heartbeat', async (req, res) => {
+  pruneExpiredAppSessions();
+  const body = (req.body || {}) as {
+    sessionId?: string;
+    deviceId?: string;
+    userId?: string;
+    userLabel?: string;
+    deviceLabel?: string;
+    forceTakeover?: boolean;
+  };
+
+  const sessionId = String(body.sessionId || '').trim().slice(0, 80);
+  const deviceId = String(body.deviceId || sessionId).trim().slice(0, 80);
+  if (!sessionId) {
+    res.status(400).json({ allowed: false, reason: 'invalid_session' });
+    return;
+  }
+
+  // Verifica se o operador desconectou esta sessão
+  if (kickedSessions.has(sessionId) && !body.forceTakeover) {
+    res.json({
+      allowed: false,
+      reason: 'operator_disconnected',
+      message:
+        'Esta sessão foi encerrada pelo operador do aplicativo para manter o servidor estável. Toque em "Reconectar" se precisar voltar.',
+    });
+    return;
+  }
+
+  let verifiedEmail = '';
+  let isOwner = false;
+  const authHeader = String(req.headers.authorization || '');
+  if (authHeader.startsWith('Bearer ')) {
+    const info = await verifyFirebaseIdTokenEmail(authHeader.slice(7).trim());
+    if (info) {
+      verifiedEmail = info.email;
+      isOwner = info.verified && info.email === OPERATOR_OWNER_EMAIL;
+    }
+  }
+
+  const residenceHash = getResidenceHash(req);
+  const userKey = String(body.userId || verifiedEmail || `guest_${residenceHash}`).slice(0, 100);
+  const userLabel = String(body.userLabel || (isOwner ? 'Proprietário' : 'Família')).slice(0, 80);
+  const deviceLabel = String(body.deviceLabel || 'Aparelho').slice(0, 80);
+  const now = Date.now();
+
+  const existingSelf = activeAppSessions.get(sessionId);
+  if (existingSelf) {
+    existingSelf.lastSeenAt = now;
+    existingSelf.userKey = userKey;
+    existingSelf.userLabel = userLabel;
+    existingSelf.userEmail = verifiedEmail || existingSelf.userEmail;
+    existingSelf.deviceLabel = deviceLabel;
+    existingSelf.isOwner = isOwner;
+    res.json({
+      allowed: true,
+      limits: {
+        maxDevicesPerUser: operatorConnectionSettings.maxDevicesPerUser,
+        maxPerResidence: operatorConnectionSettings.maxPerResidence,
+      },
+    });
+    return;
+  }
+
+  // Proprietário nunca fica bloqueado para poder administrar o app
+  if (!isOwner) {
+    if (operatorConnectionSettings.pauseNewConnections) {
+      res.json({
+        allowed: false,
+        reason: 'paused_by_operator',
+        message:
+          'O operador pausou temporariamente novas conexões para evitar sobrecarga no servidor. Tente novamente em alguns minutos.',
+      });
+      return;
+    }
+
+    // 1. Limite global de pessoas simultâneas
+    const nonOwnerCount = Array.from(activeAppSessions.values()).filter((s) => !s.isOwner).length;
+    if (nonOwnerCount >= operatorConnectionSettings.maxGlobalOnlineUsers) {
+      res.json({
+        allowed: false,
+        reason: 'server_capacity',
+        message: `O aplicativo atingiu o limite simultâneo configurado pelo operador (${operatorConnectionSettings.maxGlobalOnlineUsers} conexões) para não travar. Aguarde um instante e tente novamente.`,
+      });
+      return;
+    }
+
+    // 2. Regra de mesma residência: até 3 aparelhos conectados na mesma rede/Wi-Fi (incluindo TV)
+    const sameResidenceOthers = Array.from(activeAppSessions.values()).filter(
+      (s) => !s.isOwner && s.residenceHash === residenceHash && s.sessionId !== sessionId && s.deviceId !== deviceId
+    );
+    if (sameResidenceOthers.length >= operatorConnectionSettings.maxPerResidence) {
+      if (body.forceTakeover) {
+        const overflowCount =
+          sameResidenceOthers.length - operatorConnectionSettings.maxPerResidence + 1;
+        const oldestToEvict = sameResidenceOthers
+          .sort((a, b) => a.lastSeenAt - b.lastSeenAt)
+          .slice(0, Math.max(1, overflowCount));
+        for (const other of oldestToEvict) {
+          activeAppSessions.delete(other.sessionId);
+          kickedSessions.set(other.sessionId, now);
+        }
+      } else {
+        const currentHolder = sameResidenceOthers[0];
+        const maxRes = operatorConnectionSettings.maxPerResidence;
+        res.json({
+          allowed: false,
+          reason: 'residence_limit',
+          activeDeviceLabel: sameResidenceOthers.map((s) => s.deviceLabel).join(', ') || currentHolder?.deviceLabel || 'Outros aparelhos na mesma casa',
+          message: `Já existem ${sameResidenceOthers.length} aparelho(s) conectado(s) na mesma residência. Para evitar sobrecarga, o limite é de até ${maxRes} aparelho(s) por residência ao mesmo tempo (incluindo Smart TV).`,
+        });
+        return;
+      }
+    }
+
+    // 3. Regra de até 3 aparelhos por usuário (em locais diferentes)
+    if (body.userId || verifiedEmail) {
+      const sameUserOthers = Array.from(activeAppSessions.values()).filter(
+        (s) => !s.isOwner && s.userKey === userKey && s.sessionId !== sessionId && s.deviceId !== deviceId
+      );
+      if (sameUserOthers.length >= operatorConnectionSettings.maxDevicesPerUser) {
+        if (body.forceTakeover) {
+          const oldest = sameUserOthers.sort((a, b) => a.lastSeenAt - b.lastSeenAt)[0];
+          if (oldest) {
+            activeAppSessions.delete(oldest.sessionId);
+            kickedSessions.set(oldest.sessionId, now);
+          }
+        } else {
+          res.json({
+            allowed: false,
+            reason: 'user_device_limit',
+            message: `Sua conta já atingiu o limite máximo de ${operatorConnectionSettings.maxDevicesPerUser} aparelhos conectados. Desconecte um aparelho ou toque em "Assumir neste aparelho".`,
+          });
+          return;
+        }
+      }
+    }
+  }
+
+  kickedSessions.delete(sessionId);
+  activeAppSessions.set(sessionId, {
+    sessionId,
+    deviceId,
+    userKey,
+    userLabel,
+    userEmail: verifiedEmail,
+    deviceLabel,
+    residenceHash,
+    isOwner,
+    connectedAt: now,
+    lastSeenAt: now,
+  });
+
+  res.json({
+    allowed: true,
+    limits: {
+      maxDevicesPerUser: operatorConnectionSettings.maxDevicesPerUser,
+      maxPerResidence: operatorConnectionSettings.maxPerResidence,
+    },
+  });
+});
+
+app.post('/api/sessions/leave', (req, res) => {
+  const sessionId = String((req.body as { sessionId?: string })?.sessionId || '').trim();
+  if (sessionId) {
+    activeAppSessions.delete(sessionId);
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/operator/connections', async (req, res) => {
+  const authorized = await verifyOperatorFromRequest(req);
+  if (!authorized) {
+    res.status(403).json({ error: 'Acesso restrito ao operador proprietário do aplicativo.' });
+    return;
+  }
+  pruneExpiredAppSessions();
+  let connectedTVs = 0;
+  for (const room of tvRooms.values()) {
+    recalculatePresence(room);
+    connectedTVs += room.state.tvCount;
+  }
+  const sessions = Array.from(activeAppSessions.values())
+    .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+    .map((s) => ({
+      sessionId: s.sessionId,
+      userLabel: s.userLabel,
+      deviceLabel: s.deviceLabel,
+      residenceCode: s.residenceHash.toUpperCase(),
+      isOwner: s.isOwner,
+      connectedAt: s.connectedAt,
+      lastSeenAt: s.lastSeenAt,
+    }));
+  const uniqueResidences = new Set(sessions.map((s) => s.residenceCode)).size;
+
+  res.json({
+    totalOnline: sessions.length,
+    uniqueResidences,
+    connectedTVs,
+    settings: { ...operatorConnectionSettings },
+    sessions,
+  });
+});
+
+app.post('/api/operator/settings', async (req, res) => {
+  const authorized = await verifyOperatorFromRequest(req);
+  if (!authorized) {
+    res.status(403).json({ error: 'Acesso restrito ao operador proprietário do aplicativo.' });
+    return;
+  }
+  const body = (req.body || {}) as {
+    maxGlobalOnlineUsers?: number;
+    maxDevicesPerUser?: number;
+    maxPerResidence?: number;
+    pauseNewConnections?: boolean;
+  };
+  if (typeof body.maxGlobalOnlineUsers === 'number') {
+    operatorConnectionSettings.maxGlobalOnlineUsers = Math.max(
+      1,
+      Math.min(500, Math.round(body.maxGlobalOnlineUsers))
+    );
+  }
+  if (typeof body.maxDevicesPerUser === 'number') {
+    operatorConnectionSettings.maxDevicesPerUser = Math.max(
+      1,
+      Math.min(3, Math.round(body.maxDevicesPerUser))
+    );
+  }
+  if (typeof body.maxPerResidence === 'number') {
+    operatorConnectionSettings.maxPerResidence = Math.max(
+      1,
+      Math.min(3, Math.round(body.maxPerResidence))
+    );
+  }
+  if (typeof body.pauseNewConnections === 'boolean') {
+    operatorConnectionSettings.pauseNewConnections = body.pauseNewConnections;
+  }
+  res.json({ ok: true, settings: { ...operatorConnectionSettings } });
+});
+
+app.post('/api/operator/disconnect', async (req, res) => {
+  const authorized = await verifyOperatorFromRequest(req);
+  if (!authorized) {
+    res.status(403).json({ error: 'Acesso restrito ao operador proprietário do aplicativo.' });
+    return;
+  }
+  const body = (req.body || {}) as { sessionId?: string; disconnectAllGuests?: boolean };
+  const now = Date.now();
+  if (body.disconnectAllGuests) {
+    for (const [id, s] of activeAppSessions.entries()) {
+      if (!s.isOwner) {
+        activeAppSessions.delete(id);
+        kickedSessions.set(id, now);
+      }
+    }
+    res.json({ ok: true });
+    return;
+  }
+  const targetId = String(body.sessionId || '').trim();
+  if (targetId && activeAppSessions.has(targetId)) {
+    activeAppSessions.delete(targetId);
+    kickedSessions.set(targetId, now);
+  }
+  res.json({ ok: true });
 });
 
 function crc32Buffer(buf: Buffer): number {
@@ -2318,6 +2858,28 @@ async function startServer() {
         if (parsed.event === 'phone:sync_state' && parsed.payload) {
           applyRoomStatePatch(room, parsed.payload);
           broadcastTVRoom(room, 'room:state', room.state);
+        } else if (
+          parsed.event === 'phone:camera_frame' &&
+          typeof parsed.payload?.frame === 'string' &&
+          parsed.payload.frame.startsWith('data:image/') &&
+          parsed.payload.frame.length <= 350_000
+        ) {
+          const frame = parsed.payload.frame;
+          if (!room.state.consultation) {
+            room.state.consultation = {
+              active: true,
+              specialistKey: 'atendente',
+              specialistLabel: SPECIALIST_VOICE_PROFILES.atendente.label,
+              cameraActive: true,
+              cameraPreviewDataUrl: frame,
+              updatedAt: Date.now(),
+            };
+          } else {
+            room.state.consultation.cameraActive = true;
+            room.state.consultation.cameraPreviewDataUrl = frame;
+            room.state.consultation.updatedAt = Date.now();
+          }
+          broadcastTVRoom(room, 'room:camera_frame', { frame, ts: Date.now() });
         } else if (parsed.event === 'phone:speak' && parsed.payload) {
           const speakEvent = {
             id: String(parsed.payload.id || ''),
