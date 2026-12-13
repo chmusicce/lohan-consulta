@@ -298,6 +298,34 @@ export function useTVCast({
     [roomCode]
   );
 
+  const sendCameraFrameToTV = useCallback(
+    (frameDataUrl: string) => {
+      if (!frameDataUrl) return;
+      const resolvedRoom = roomCode || DEFAULT_TV_ROOM;
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            event: 'phone:camera_frame',
+            payload: { frame: frameDataUrl },
+          })
+        );
+        return;
+      }
+
+      void fetch(`${hubOriginRef.current}/api/tv-cast/frame`, {
+        method: 'POST',
+        mode: 'cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomCode: resolvedRoom,
+          phoneId: clientIdRef.current,
+          frame: frameDataUrl,
+        }),
+      }).catch(() => {});
+    },
+    [roomCode]
+  );
+
   const registerTVDevice = useCallback(
     async (tvDevice: TVDeviceInfo) => {
       const resolvedRoom = roomCode || DEFAULT_TV_ROOM;
@@ -389,6 +417,7 @@ export function useTVCast({
     phoneCount: presence.phoneCount,
     sendStateToTV,
     sendSpeakToTV,
+    sendCameraFrameToTV,
     registerTVDevice,
     confirmTVDevice,
     registerPhoneDevice,
