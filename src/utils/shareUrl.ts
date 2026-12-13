@@ -1,5 +1,4 @@
-const FALLBACK_PUBLIC_ORIGIN =
-  'https://ais-pre-sb44glebnsrpnjuzkiift7-280342665303.us-east1.run.app';
+const FALLBACK_PUBLIC_ORIGIN = 'https://lohan-consulta.onrender.com';
 
 const CUSTOM_PUBLISHED_ORIGIN_KEY = 'lohan_published_origin_v1';
 
@@ -75,9 +74,9 @@ export function saveCustomPublishedOrigin(raw: string): string | null {
 
 /**
  * Retorna a origem pública correta para compartilhamento:
- * 1) Se o app já estiver aberto no endereço publicado (Cloud Run / domínio próprio), usa ele.
+ * 1) Se o app já estiver aberto no endereço publicado (Render / domínio próprio), usa ele.
  * 2) Se o usuário salvou o endereço publicado manualmente dentro da prévia, usa ele.
- * 3) Caso contrário, tenta o endereço ais-pre-* (que só abre após compartilhamento/publicação).
+ * 3) Caso contrário, usa o endereço publicado oficial do Lohan Consulta.
  */
 export function getPublicShareOrigin(): string {
   if (typeof window === 'undefined') {
@@ -91,8 +90,8 @@ export function getPublicShareOrigin(): string {
   if (custom) {
     return custom;
   }
-  if (origin.includes('://ais-dev-')) {
-    return origin.replace('://ais-dev-', '://ais-pre-');
+  if (origin.includes('://ais-dev-') || origin.includes('://ais-pre-')) {
+    return FALLBACK_PUBLIC_ORIGIN;
   }
   return origin;
 }

@@ -26,7 +26,7 @@ import type {
 import type { VisualRoutineState } from './storage';
 import { loadSavedPhoneSender } from './tvDevice';
 
-export const MAX_DEVICES_PER_CHILD = 5;
+export const MAX_DEVICES_PER_CHILD = 3;
 
 const LOCAL_DEVICE_ID_KEY = 'lohan_cloud_device_id_v1';
 
@@ -699,7 +699,7 @@ export function subscribeChildAccount(
         hyperfocuses: String(d.hyperfocuses || ''),
         sensoryTriggers: String(d.sensoryTriggers || ''),
         diagnosesAndMeds: String(d.diagnosesAndMeds || ''),
-        maxDevices: Number(d.maxDevices ?? 5),
+        maxDevices: Number(d.maxDevices ?? 3),
         deviceCount: Number(d.deviceCount ?? 0),
         inviteCode: String(d.inviteCode || ''),
         routineNowTitle: String(d.routineNowTitle || 'Brincar'),

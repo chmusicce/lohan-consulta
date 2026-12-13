@@ -140,6 +140,15 @@ export interface MediaComparisonResult {
 
 export type CalmStatus = 'calmo' | 'em_regulacao' | 'agitado';
 
+export type PatientVisualMatch =
+  | 'match'
+  | 'adult_detected'
+  | 'static_photo_detected'
+  | 'other_registered_child'
+  | 'unrecognized_child'
+  | 'no_person_visible'
+  | 'no_camera';
+
 export interface TVConsultationState {
   active: boolean;
   specialistKey: SpecialistVoiceKey;
@@ -152,6 +161,9 @@ export interface TVConsultationState {
   calmStatus: CalmStatus;
   evaluationSummary: string;
   comparisonWithPrevious: string;
+  patientVisualMatch?: PatientVisualMatch;
+  visualIdentitySummary?: string;
+  matchedChildName?: string;
   sessionCycle: number;
   needsRepeatSession: boolean;
   didSwitchSpecialist: boolean;
@@ -177,6 +189,9 @@ export interface AttendantMessage {
   calmStatus?: CalmStatus;
   evaluationSummary?: string;
   comparisonWithPrevious?: string;
+  patientVisualMatch?: PatientVisualMatch;
+  visualIdentitySummary?: string;
+  matchedChildName?: string;
   needsRepeatSession?: boolean;
   repeatReason?: string;
   sessionCycle?: number;
