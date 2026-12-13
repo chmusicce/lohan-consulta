@@ -60,6 +60,7 @@ interface UseTVCastOptions {
   enabled: boolean;
   onRemoteState?: (state: TVSyncState) => void;
   onRemoteSpeak?: (speak: TVRemoteSpeakEvent) => void;
+  onRemoteCameraFrame?: (frame: string, ts: number) => void;
 }
 
 export function useTVCast({
@@ -68,6 +69,7 @@ export function useTVCast({
   enabled,
   onRemoteState,
   onRemoteSpeak,
+  onRemoteCameraFrame,
 }: UseTVCastOptions) {
   const [connected, setConnected] = useState(false);
   const [presence, setPresence] = useState<{ tvCount: number; phoneCount: number }>({
@@ -80,7 +82,9 @@ export function useTVCast({
   const hubOriginRef = useRef<string>(getCurrentOrigin());
   const onRemoteStateRef = useRef(onRemoteState);
   const onRemoteSpeakRef = useRef(onRemoteSpeak);
+  const onRemoteCameraFrameRef = useRef(onRemoteCameraFrame);
   const lastSeenSpeakNonceRef = useRef<number>(0);
+  const frameInFlightRef = useRef<boolean>(false);
   const clientIdRef = useRef<string>(
     `${role}_${Math.random().toString(36).slice(2, 10)}`
   );
@@ -92,6 +96,10 @@ export function useTVCast({
   useEffect(() => {
     onRemoteSpeakRef.current = onRemoteSpeak;
   }, [onRemoteSpeak]);
+
+  useEffect(() => {
+    onRemoteCameraFrameRef.current = onRemoteCameraFrame;
+  }, [onRemoteCameraFrame]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -144,6 +152,11 @@ export function useTVCast({
             if (sp.nonce > lastSeenSpeakNonceRef.current) {
               lastSeenSpeakNonceRef.current = sp.nonce;
               onRemoteSpeakRef.current?.(sp);
+            }
+          } else if (parsed.event === 'room:camera_frame' && parsed.payload) {
+            const cf = parsed.payload as { frame?: string; ts?: number };
+            if (typeof cf.frame === 'string' && cf.frame.startsWith('data:image/')) {
+              onRemoteCameraFrameRef.current?.(cf.frame, Number(cf.ts || Date.now()));
             }
           }
         } catch {
@@ -302,16 +315,23 @@ export function useTVCast({
     (frameDataUrl: string) => {
       if (!frameDataUrl) return;
       const resolvedRoom = roomCode || DEFAULT_TV_ROOM;
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(
-          JSON.stringify({
-            event: 'phone:camera_frame',
-            payload: { frame: frameDataUrl },
-          })
-        );
-        return;
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 65_536) {
+        try {
+          ws.send(
+            JSON.stringify({
+              event: 'phone:camera_frame',
+              payload: { frame: frameDataUrl },
+            })
+          );
+          return;
+        } catch {
+          // Fallback para HTTP abaixo
+        }
       }
 
+      if (frameInFlightRef.current) return;
+      frameInFlightRef.current = true;
       void fetch(`${hubOriginRef.current}/api/tv-cast/frame`, {
         method: 'POST',
         mode: 'cors',
@@ -321,10 +341,40 @@ export function useTVCast({
           phoneId: clientIdRef.current,
           frame: frameDataUrl,
         }),
-      }).catch(() => {});
+      })
+        .catch(() => {})
+        .finally(() => {
+          frameInFlightRef.current = false;
+        });
     },
     [roomCode]
   );
+
+  const discoverNearbyTV = useCallback(async (): Promise<{
+    found: boolean;
+    roomCode: string | null;
+    tvDevice: TVDeviceInfo | null;
+  }> => {
+    try {
+      const res = await fetch(`${hubOriginRef.current}/api/tv-cast/nearby-tv`, {
+        mode: 'cors',
+        cache: 'no-store',
+      });
+      if (!res.ok) return { found: false, roomCode: null, tvDevice: null };
+      const data = (await res.json()) as {
+        found?: boolean;
+        roomCode?: string | null;
+        tvDevice?: TVDeviceInfo | null;
+      };
+      return {
+        found: Boolean(data.found && data.roomCode),
+        roomCode: data.roomCode || null,
+        tvDevice: data.tvDevice || null,
+      };
+    } catch {
+      return { found: false, roomCode: null, tvDevice: null };
+    }
+  }, []);
 
   const registerTVDevice = useCallback(
     async (tvDevice: TVDeviceInfo) => {
@@ -418,6 +468,7 @@ export function useTVCast({
     sendStateToTV,
     sendSpeakToTV,
     sendCameraFrameToTV,
+    discoverNearbyTV,
     registerTVDevice,
     confirmTVDevice,
     registerPhoneDevice,

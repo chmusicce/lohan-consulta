@@ -1474,9 +1474,19 @@ Toda resposta DEVE cumprir:
 2) REALISMO ABSOLUTO EM "patientSpeech" E "interactionCue":
    - Se o paciente criança estiver visível ("match" ou sem câmera): fale de forma calorosa, pausada, expressiva e envolvente diretamente com "${childName}", conectando com o comportamento real observado e criando em "interactionCue" uma frase curtinha e lúdica para aparecer grande na TV.
    - Se a câmera mostrar um ADULTO, FOTO PARADA/QUADRO ou NINGUÉM ("adult_detected", "static_photo_detected", "no_person_visible"): seja 100% realista e honesto! Em "patientSpeech" fale diretamente com ${cleanCaregiverName || 'o acompanhante'} avisando o que a câmera está vendo (ex: "Estou vendo uma pessoa adulta / uma foto parada na câmera — quando quiser, aponte a câmera para o ${childName} ao vivo para eu acompanhar o comportamento dele!"), e em "interactionCue" coloque um aviso curto e claro (ex: "Posicione a câmera em ${childName}").
-3) ORIENTAÇÃO PRÁTICA AO ACOMPANHANTE ("caregiverGuidance"):
+   3) ORIENTAÇÃO PRÁTICA AO ACOMPANHANTE ("caregiverGuidance") + EXERCÍCIO DE ESTÍMULO EM CASA ("caregiverExercise"):
    Explique ao acompanhante (${cleanCaregiverName || 'você'}) exatamente o que você observou de verdade agora e o próximo passo prático, terminando com 1 pergunta curta e fácil de responder em voz alta.
-4) AVALIAÇÃO COMPORTAMENTAL DETALHADA E COMPARATIVA ("calmStatus", "evaluationSummary", "comparisonWithPrevious", "needsRepeatSession", "repeatReason"):
+   Em "caregiverExercise", ensine um exercício prático e carinhoso de desenvolvimento (3 a 6 minutos) que o responsável pode fazer em casa com ${childName} hoje (com título claro, objetivo, 3 passos simples, como elogiar/reforçar e qual erro evitar).
+4) INTERAÇÃO COM OBJETOS FAVORITOS DO CADASTRO ("suggestedObject"):
+   Verifique os interesses/hiperfocos cadastrados de ${childName} no perfil abaixo.
+   - Se o paciente criança estiver visível ("match") ou sem câmera, escolha 1 objeto/tema que ${childName} REALMENTE gosta segundo o cadastro (ex: carrinho, bola, dinossauro, música, blocos, água, etc.) para mostrar GRANDE na tela da Smart TV agora e usar na fala em "patientSpeech" para conquistar o olhar, o sorriso ou um som! Preencha "suggestedObject.name" com o nome exato do objeto e "suggestedObject.interactionPrompt" com uma fala curta e lúdica para aparecer junto do objeto na TV.
+   - Se a câmera mostrar um ADULTO, FOTO PARADA ou NINGUÉM ("adult_detected", "static_photo_detected", "no_person_visible"), deixe "suggestedObject.name" como "" e "suggestedObject.interactionPrompt" como "".
+5) OPINIÃO CLÍNICA SOBRE OS CUIDADOS — EVOLUINDO OU REGREDINDO ("progressEvaluation"):
+   Observe com honestidade clínica e carinho o comportamento atual comparado às consultas anteriores e ao perfil:
+   - Defina "trend": "evoluindo" (se há sinais claros de melhora na calma, atenção, resposta ou rotina), "estavel" (mantendo os ganhos sem queda), "regredindo" (se há piora na agitação, cansaço, sobrecarga, regressão na resposta ou cuidado que precisa de ajuste imediato) ou "avaliacao_inicial" (se for o primeiro registro sem histórico prévio para comparar).
+   - Em "careOpinion", dê sua opinião franca, acolhedora e realista sobre como estão os cuidados da família (elogiando o que está funcionando e apontando com delicadeza o que pode estar sobrecarregando ou causando regressão).
+   - Em "evidenceObserved", cite os sinais objetivos observados agora. Em "nextAdjustment", indique 1 ajuste concreto de cuidado para manter a evolução ou reverter a regressão.
+6) AVALIAÇÃO COMPORTAMENTAL DETALHADA E COMPARATIVA ("calmStatus", "evaluationSummary", "comparisonWithPrevious", "needsRepeatSession", "repeatReason"):
    Descreva em "evaluationSummary" os sinais reais observados na câmera/relato sem inventar nada. Sempre que o paciente real NÃO estiver "calmo", marque "needsRepeatSession" = true.
 
 REGRA CONTRA INVENÇÕES:
@@ -1498,11 +1508,14 @@ Campos obrigatórios:
 12. "calmStatus": exatamente "calmo", "em_regulacao" ou "agitado".
 13. "evaluationSummary": observação comportamental objetiva de 1 a 2 frases do que está realmente visível/relatado agora.
 14. "comparisonWithPrevious": comparação objetiva de 1 a 2 frases entre o momento atual e os momentos/consultas anteriores.
-15. "needsRepeatSession": true se ainda NÃO estiver totalmente calmo ("em_regulacao" ou "agitado"); false se estiver "calmo".
-16. "repeatReason": se "needsRepeatSession" for true, 1 frase curta sugerindo o foco da próxima repetição; se false, "".
-17. "spokenExplanation": fala única contínua e natural juntando (se houve troca, 1 frase curta de entrada) + a fala realista + a orientação para o acompanhante (no máximo ~520 caracteres, fluida para voz alta, sem asteriscos ou colchetes).
-18. "practicalSummarySteps": 3 passos curtos e práticos para aplicar agora.
-19. "followUpSuggestions": EXATAMENTE 2 ou 3 respostas curtas em 1ª pessoa do acompanhante.
+15. "progressEvaluation": objeto com "trend" ("evoluindo" | "estavel" | "regredindo" | "avaliacao_inicial"), "headline" (título curto), "careOpinion" (opinião franca e acolhedora sobre os cuidados), "evidenceObserved" (sinais observados) e "nextAdjustment" (próximo ajuste prático).
+16. "caregiverExercise": objeto com "title", "goal", "durationMinutes" (número de 2 a 10), "stepByStep" (3 passos curtos), "howToPraise" (como elogiar) e "avoidMistake" (o que evitar).
+17. "suggestedObject": objeto com "name" (nome de 1 objeto favorito do cadastro da criança para mostrar na TV, ou "" se adulto/foto parada/ninguém) e "interactionPrompt" (frase lúdica curta mostrando o objeto na TV, ou "").
+18. "needsRepeatSession": true se ainda NÃO estiver totalmente calmo ("em_regulacao" ou "agitado"); false se estiver "calmo".
+19. "repeatReason": se "needsRepeatSession" for true, 1 frase curta sugerindo o foco da próxima repetição; se false, "".
+20. "spokenExplanation": fala única contínua e natural juntando (se houve troca, 1 frase curta de entrada) + a fala realista + a orientação para o acompanhante + 1 frase resumindo se os cuidados estão evoluindo ou precisando de ajuste (no máximo ~560 caracteres, fluida para voz alta, sem asteriscos ou colchetes).
+21. "practicalSummarySteps": 3 passos curtos e práticos para aplicar agora.
+22. "followUpSuggestions": EXATAMENTE 2 ou 3 respostas curtas em 1ª pessoa do acompanhante.
 
 ${profile ? `Perfil do paciente selecionado:\n${formatProfileSummary(profile)}` : 'Nenhum paciente cadastrado ainda (interaja de forma acolhedora).'}
 
@@ -1620,6 +1633,43 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
         },
         evaluationSummary: { type: Type.STRING },
         comparisonWithPrevious: { type: Type.STRING },
+        progressEvaluation: {
+          type: Type.OBJECT,
+          properties: {
+            trend: {
+              type: Type.STRING,
+              enum: ['evoluindo', 'estavel', 'regredindo', 'avaliacao_inicial'],
+            },
+            headline: { type: Type.STRING },
+            careOpinion: { type: Type.STRING },
+            evidenceObserved: { type: Type.STRING },
+            nextAdjustment: { type: Type.STRING },
+          },
+          required: ['trend', 'headline', 'careOpinion', 'evidenceObserved', 'nextAdjustment'],
+        },
+        caregiverExercise: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            goal: { type: Type.STRING },
+            durationMinutes: { type: Type.INTEGER },
+            stepByStep: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            howToPraise: { type: Type.STRING },
+            avoidMistake: { type: Type.STRING },
+          },
+          required: ['title', 'goal', 'durationMinutes', 'stepByStep', 'howToPraise', 'avoidMistake'],
+        },
+        suggestedObject: {
+          type: Type.OBJECT,
+          properties: {
+            name: { type: Type.STRING },
+            interactionPrompt: { type: Type.STRING },
+          },
+          required: ['name', 'interactionPrompt'],
+        },
         needsRepeatSession: { type: Type.BOOLEAN },
         repeatReason: { type: Type.STRING },
         spokenExplanation: { type: Type.STRING },
@@ -1647,6 +1697,9 @@ ${audioData ? (questionText?.trim() ? `O acompanhante enviou áudio anexo (capta
         'calmStatus',
         'evaluationSummary',
         'comparisonWithPrevious',
+        'progressEvaluation',
+        'caregiverExercise',
+        'suggestedObject',
         'needsRepeatSession',
         'repeatReason',
         'spokenExplanation',
@@ -1881,6 +1934,9 @@ interface TVRoomRecord {
   clients: Set<TVRoomClient>;
   httpTvHeartbeats: Map<string, number>;
   httpPhoneHeartbeats: Map<string, number>;
+  tvResidenceHash?: string;
+  latestCameraFrameBuf: Buffer | null;
+  latestCameraFrameTs: number;
   lastActivity: number;
 }
 
@@ -1906,7 +1962,7 @@ function getOrCreateTVRoom(roomCode: string): TVRoomRecord {
     state: {
       roomCode,
       childName: '',
-      tvSection: 'caa',
+      tvSection: 'consulta',
       routine: {
         nowTitle: 'Brincar',
         nowIcon: 'play',
@@ -1930,10 +1986,60 @@ function getOrCreateTVRoom(roomCode: string): TVRoomRecord {
     clients: new Set(),
     httpTvHeartbeats: new Map(),
     httpPhoneHeartbeats: new Map(),
+    tvResidenceHash: undefined,
+    latestCameraFrameBuf: null,
+    latestCameraFrameTs: 0,
     lastActivity: Date.now(),
   };
   tvRooms.set(roomCode, fresh);
   return fresh;
+}
+
+function storeCameraFrameOnRoom(room: TVRoomRecord, frameDataUrl: string) {
+  const now = Date.now();
+  room.lastActivity = now;
+  const commaIdx = frameDataUrl.indexOf(',');
+  if (commaIdx > 0) {
+    try {
+      room.latestCameraFrameBuf = Buffer.from(frameDataUrl.slice(commaIdx + 1), 'base64');
+      room.latestCameraFrameTs = now;
+    } catch {
+      // Ignora erro de decodificação pontual
+    }
+  }
+  room.state.tvSection = 'consulta';
+  if (!room.state.consultation) {
+    room.state.consultation = {
+      active: true,
+      specialistKey: 'atendente',
+      specialistLabel: SPECIALIST_VOICE_PROFILES.atendente.label,
+      cameraActive: true,
+      cameraPreviewDataUrl: frameDataUrl,
+      cameraFrameTs: now,
+      updatedAt: now,
+    };
+  } else {
+    room.state.consultation.active = true;
+    room.state.consultation.cameraActive = true;
+    room.state.consultation.cameraPreviewDataUrl = frameDataUrl;
+    room.state.consultation.cameraFrameTs = now;
+    room.state.consultation.updatedAt = now;
+  }
+  broadcastTVRoom(room, 'room:camera_frame', { frame: frameDataUrl, ts: now });
+}
+
+function findActiveTVRoomInSameResidence(residenceHash: string, excludeRoomCode?: string): TVRoomRecord | null {
+  let best: TVRoomRecord | null = null;
+  for (const [code, r] of tvRooms.entries()) {
+    if (excludeRoomCode && code === excludeRoomCode) continue;
+    recalculatePresence(r);
+    if (r.tvResidenceHash === residenceHash && r.state.tvCount > 0) {
+      if (!best || r.lastActivity > best.lastActivity) {
+        best = r;
+      }
+    }
+  }
+  return best;
 }
 
 function broadcastTVRoom(room: TVRoomRecord, eventName: string, payload: unknown) {
@@ -2014,7 +2120,35 @@ function applyRoomStatePatch(room: TVRoomRecord, p: Record<string, unknown>) {
     room.state.adaptation = (p.adaptation as Record<string, unknown>) || null;
   }
   if ('consultation' in p) {
-    room.state.consultation = (p.consultation as Record<string, unknown>) || null;
+    const incoming = (p.consultation as Record<string, unknown>) || null;
+    if (incoming && room.state.consultation) {
+      const merged: Record<string, unknown> = {
+        ...room.state.consultation,
+        ...incoming,
+      };
+      // Nunca apaga o vídeo da câmera ao vivo se um pacote de texto chegar sem thumbnail
+      if (
+        incoming.cameraActive !== false &&
+        !incoming.cameraPreviewDataUrl &&
+        typeof room.state.consultation.cameraPreviewDataUrl === 'string' &&
+        room.state.consultation.cameraPreviewDataUrl.startsWith('data:image/')
+      ) {
+        merged.cameraPreviewDataUrl = room.state.consultation.cameraPreviewDataUrl;
+        merged.cameraFrameTs = room.state.consultation.cameraFrameTs || room.latestCameraFrameTs || Date.now();
+      }
+      if (incoming.cameraActive === false) {
+        merged.cameraPreviewDataUrl = undefined;
+        room.latestCameraFrameBuf = null;
+        room.latestCameraFrameTs = 0;
+      }
+      room.state.consultation = merged;
+    } else {
+      room.state.consultation = incoming;
+      if (!incoming || incoming.cameraActive === false) {
+        room.latestCameraFrameBuf = null;
+        room.latestCameraFrameTs = 0;
+      }
+    }
   }
   if (p.timer && typeof p.timer === 'object') {
     const t = p.timer as Partial<TVRoomState['timer']>;
@@ -2027,6 +2161,37 @@ function applyRoomStatePatch(room: TVRoomRecord, p: Record<string, unknown>) {
   }
 }
 
+app.get('/api/tv-cast/nearby-tv', (req, res) => {
+  const residenceHash = getResidenceHash(req);
+  const found = findActiveTVRoomInSameResidence(residenceHash);
+  if (!found) {
+    res.json({ found: false, roomCode: null, tvDevice: null });
+    return;
+  }
+  res.json({
+    found: true,
+    roomCode: found.state.roomCode,
+    tvDevice: found.state.tvDevice,
+    tvCount: found.state.tvCount,
+  });
+});
+
+app.get('/api/tv-cast/live-frame.jpg', (req, res) => {
+  const code = normalizeRoomCode(typeof req.query.room === 'string' ? req.query.room : DEFAULT_TV_ROOM);
+  const room = tvRooms.get(code);
+  if (
+    !room ||
+    !room.latestCameraFrameBuf ||
+    Date.now() - room.latestCameraFrameTs > 25_000
+  ) {
+    res.status(404).end();
+    return;
+  }
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.send(room.latestCameraFrameBuf);
+});
+
 app.get('/api/tv-cast/state', (req, res) => {
   const code = normalizeRoomCode(typeof req.query.room === 'string' ? req.query.room : DEFAULT_TV_ROOM);
   const room = getOrCreateTVRoom(code);
@@ -2037,6 +2202,7 @@ app.get('/api/tv-cast/state', (req, res) => {
       ? req.query.tvId.trim().slice(0, 64)
       : 'tv-http';
     room.httpTvHeartbeats.set(tvId, now);
+    room.tvResidenceHash = getResidenceHash(req);
   } else if (role === 'phone') {
     const phoneId = typeof req.query.phoneId === 'string' && req.query.phoneId.trim()
       ? req.query.phoneId.trim().slice(0, 64)
@@ -2065,6 +2231,18 @@ app.post('/api/tv-cast/sync', (req, res) => {
   recalculatePresence(room);
   applyRoomStatePatch(room, body);
   broadcastTVRoom(room, 'room:state', room.state);
+
+  // Ponte automática na mesma residência: se não há TV nesta sala, espelha também na TV ativa do mesmo Wi-Fi!
+  if (room.state.tvCount === 0) {
+    const nearby = findActiveTVRoomInSameResidence(getResidenceHash(req), code);
+    if (nearby) {
+      nearby.httpPhoneHeartbeats.set(phoneId, Date.now());
+      recalculatePresence(nearby);
+      applyRoomStatePatch(nearby, body);
+      broadcastTVRoom(nearby, 'room:state', nearby.state);
+    }
+  }
+
   res.json({ ok: true, state: room.state });
 });
 
@@ -2088,6 +2266,15 @@ app.post('/api/tv-cast/speak', (req, res) => {
   };
   room.state.lastSpeak = speakEvent;
   broadcastTVRoom(room, 'room:speak', speakEvent);
+
+  if (room.state.tvCount === 0) {
+    const nearby = findActiveTVRoomInSameResidence(getResidenceHash(req), code);
+    if (nearby) {
+      nearby.state.lastSpeak = speakEvent;
+      broadcastTVRoom(nearby, 'room:speak', speakEvent);
+    }
+  }
+
   res.json({ ok: true, speak: speakEvent });
 });
 
@@ -2096,6 +2283,7 @@ app.post('/api/tv-cast/confirm-tv', (req, res) => {
   const code = normalizeRoomCode(typeof body.roomCode === 'string' ? body.roomCode : DEFAULT_TV_ROOM);
   const room = getOrCreateTVRoom(code);
   room.lastActivity = Date.now();
+  room.tvResidenceHash = getResidenceHash(req);
   if (body.tvDevice && typeof body.tvDevice === 'object') {
     room.state.tvDevice = {
       brand: String(body.tvDevice.brand || 'Smart TV'),
@@ -2119,31 +2307,30 @@ app.post('/api/tv-cast/frame', (req, res) => {
   };
   const code = normalizeRoomCode(typeof body.roomCode === 'string' ? body.roomCode : DEFAULT_TV_ROOM);
   const frame = typeof body.frame === 'string' ? body.frame : '';
-  if (!frame.startsWith('data:image/') || frame.length > 350_000) {
+  if (!frame.startsWith('data:image/') || frame.length > 420_000) {
     res.status(400).json({ ok: false });
     return;
   }
   const room = getOrCreateTVRoom(code);
-  room.lastActivity = Date.now();
-  if (typeof body.phoneId === 'string' && body.phoneId.trim()) {
-    room.httpPhoneHeartbeats.set(body.phoneId.trim().slice(0, 64), Date.now());
+  const phoneId =
+    typeof body.phoneId === 'string' && body.phoneId.trim()
+      ? body.phoneId.trim().slice(0, 64)
+      : 'phone-http';
+  room.httpPhoneHeartbeats.set(phoneId, Date.now());
+  recalculatePresence(room);
+  storeCameraFrameOnRoom(room, frame);
+
+  // Ponte automática na mesma residência: se a TV abriu com outro código no mesmo Wi-Fi, entrega o vídeo ao vivo nela também!
+  if (room.state.tvCount === 0) {
+    const nearby = findActiveTVRoomInSameResidence(getResidenceHash(req), code);
+    if (nearby) {
+      nearby.httpPhoneHeartbeats.set(phoneId, Date.now());
+      recalculatePresence(nearby);
+      storeCameraFrameOnRoom(nearby, frame);
+    }
   }
-  if (!room.state.consultation) {
-    room.state.consultation = {
-      active: true,
-      specialistKey: 'atendente',
-      specialistLabel: SPECIALIST_VOICE_PROFILES.atendente.label,
-      cameraActive: true,
-      cameraPreviewDataUrl: frame,
-      updatedAt: Date.now(),
-    };
-  } else {
-    room.state.consultation.cameraActive = true;
-    room.state.consultation.cameraPreviewDataUrl = frame;
-    room.state.consultation.updatedAt = Date.now();
-  }
-  broadcastTVRoom(room, 'room:camera_frame', { frame, ts: Date.now() });
-  res.json({ ok: true });
+
+  res.json({ ok: true, ts: room.latestCameraFrameTs });
 });
 
 app.post('/api/tv-cast/register-phone', (req, res) => {
@@ -2836,6 +3023,10 @@ async function startServer() {
     const roleParam = url.searchParams.get('role') === 'tv' ? 'tv' : 'phone';
 
     const room = getOrCreateTVRoom(roomCode);
+    const clientResidenceHash = getResidenceHash(req as unknown as express.Request);
+    if (roleParam === 'tv') {
+      room.tvResidenceHash = clientResidenceHash;
+    }
     const client: TVRoomClient = { ws, role: roleParam };
     room.clients.add(client);
     recalculatePresence(room);
@@ -2858,28 +3049,27 @@ async function startServer() {
         if (parsed.event === 'phone:sync_state' && parsed.payload) {
           applyRoomStatePatch(room, parsed.payload);
           broadcastTVRoom(room, 'room:state', room.state);
+          if (room.state.tvCount === 0) {
+            const nearby = findActiveTVRoomInSameResidence(clientResidenceHash, roomCode);
+            if (nearby) {
+              applyRoomStatePatch(nearby, parsed.payload);
+              broadcastTVRoom(nearby, 'room:state', nearby.state);
+            }
+          }
         } else if (
           parsed.event === 'phone:camera_frame' &&
           typeof parsed.payload?.frame === 'string' &&
           parsed.payload.frame.startsWith('data:image/') &&
-          parsed.payload.frame.length <= 350_000
+          parsed.payload.frame.length <= 420_000
         ) {
           const frame = parsed.payload.frame;
-          if (!room.state.consultation) {
-            room.state.consultation = {
-              active: true,
-              specialistKey: 'atendente',
-              specialistLabel: SPECIALIST_VOICE_PROFILES.atendente.label,
-              cameraActive: true,
-              cameraPreviewDataUrl: frame,
-              updatedAt: Date.now(),
-            };
-          } else {
-            room.state.consultation.cameraActive = true;
-            room.state.consultation.cameraPreviewDataUrl = frame;
-            room.state.consultation.updatedAt = Date.now();
+          storeCameraFrameOnRoom(room, frame);
+          if (room.state.tvCount === 0) {
+            const nearby = findActiveTVRoomInSameResidence(clientResidenceHash, roomCode);
+            if (nearby) {
+              storeCameraFrameOnRoom(nearby, frame);
+            }
           }
-          broadcastTVRoom(room, 'room:camera_frame', { frame, ts: Date.now() });
         } else if (parsed.event === 'phone:speak' && parsed.payload) {
           const speakEvent = {
             id: String(parsed.payload.id || ''),
@@ -2896,6 +3086,13 @@ async function startServer() {
           };
           room.state.lastSpeak = speakEvent;
           broadcastTVRoom(room, 'room:speak', speakEvent);
+          if (room.state.tvCount === 0) {
+            const nearby = findActiveTVRoomInSameResidence(clientResidenceHash, roomCode);
+            if (nearby) {
+              nearby.state.lastSpeak = speakEvent;
+              broadcastTVRoom(nearby, 'room:speak', speakEvent);
+            }
+          }
         } else if (
           (parsed.event === 'tv:register_device' || parsed.event === 'phone:confirm_tv') &&
           parsed.payload?.tvDevice

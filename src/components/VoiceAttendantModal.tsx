@@ -31,15 +31,29 @@ import {
   RotateCw,
   ScanFace,
   AlertTriangle,
+  Wind,
+  Activity,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  ClipboardList,
+  Gift,
+  KeyRound,
+  MessageCircle,
 } from 'lucide-react';
 import type {
   AttendantMessage,
   CalmStatus,
+  CaregiverExerciseGuide,
   ChildProfile,
+  ClinicalToolType,
   CrisisLogEntry,
   DetailedConsultationReport,
+  InteractiveObjectShowcase,
   MediaAnalysisResult,
   PatientVisualMatch,
+  ProgressEvaluation,
+  ProgressTrend,
   SpecialistVoiceKey,
   TVConsultationState,
 } from '../types';
@@ -49,7 +63,12 @@ import { AudioExplainButton } from './AudioExplainButton';
 import { SpecialistAvatar } from './SpecialistAvatar';
 import { ConsultationMedicalReportView } from './ConsultationMedicalReportView';
 import { DEFAULT_TV_ROOM, useTVCast } from '../hooks/useTVCast';
-import { loadSavedPhoneRoomCode, loadSavedPhoneSender } from '../utils/tvDevice';
+import {
+  loadSavedPhoneRoomCode,
+  loadSavedPhoneSender,
+  normalizeTVRoomCode,
+  savePhoneRoomCode,
+} from '../utils/tvDevice';
 import {
   SPECIALIST_CATALOG,
   getRecommendedSpecialistForProfile,
@@ -58,6 +77,13 @@ import {
   listRegisteredChildFaceReferences,
   loadChildReferencePhoto,
 } from '../utils/childReferencePhotos';
+import {
+  CLINICAL_FONO_CUES,
+  CLINICAL_HOME_EXERCISES,
+  SENSORY_THERMOMETER_LEVELS,
+  buildObjectShowcaseCard,
+  extractChildFavoriteObjects,
+} from '../utils/clinicalObjects';
 
 export type AttendantSelectionMode = 'auto' | SpecialistVoiceKey;
 
@@ -193,6 +219,30 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Ferramentas clínicas reais na consulta ao vivo (objetos favoritos, respiração, termômetro, fono, exercícios)
+  const [activeClinicalTool, setActiveClinicalTool] = useState<ClinicalToolType | undefined>(
+    undefined
+  );
+  const [activeShownObject, setActiveShownObject] = useState<InteractiveObjectShowcase | null>(
+    null
+  );
+  const [activeSensoryLevel, setActiveSensoryLevel] = useState<1 | 2 | 3 | 4 | 5 | undefined>(
+    undefined
+  );
+  const [breathingActive, setBreathingActive] = useState(false);
+  const [activeFonoCue, setActiveFonoCue] = useState<{
+    title: string;
+    gesture: string;
+    instruction: string;
+  } | null>(null);
+  const [activeCaregiverExercise, setActiveCaregiverExercise] =
+    useState<CaregiverExerciseGuide | null>(null);
+  const [openToolDrawer, setOpenToolDrawer] = useState<
+    'none' | 'objetos' | 'termometro' | 'fono' | 'exercicios'
+  >('none');
+  const [editingTvCode, setEditingTvCode] = useState(false);
+  const [tvCodeDraft, setTvCodeDraft] = useState('');
+
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const liveTranscriptRef = useRef<string>('');
@@ -239,11 +289,33 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     sendSpeakToTV,
     sendCameraFrameToTV,
     registerPhoneDevice,
+    discoverNearbyTV,
   } = useTVCast({
     roomCode: phoneRoomCode || DEFAULT_TV_ROOM,
     role: 'phone',
     enabled: open,
   });
+
+  // Auto-descobre Smart TV aberta no mesmo Wi-Fi para evitar erro de código diferente
+  useEffect(() => {
+    if (!open || tvCount > 0) return;
+    let cancelled = false;
+    const checkNearby = async () => {
+      const found = await discoverNearbyTV();
+      if (cancelled || !found?.found || !found.roomCode) return;
+      const normalized = normalizeTVRoomCode(found.roomCode);
+      if (normalized && normalized !== phoneRoomCode) {
+        savePhoneRoomCode(normalized);
+        setPhoneRoomCode(normalized);
+      }
+    };
+    void checkNearby();
+    const id = window.setInterval(checkNearby, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [open, tvCount, phoneRoomCode, discoverNearbyTV]);
 
   useEffect(() => {
     if (!open || !tvSocketConnected) return;
@@ -489,7 +561,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
         caregiverGuidance:
           override?.caregiverGuidance ??
           lastAssistantMsg?.caregiverGuidance ??
-          'Ligue a câmera ou fale no microfone para o especialista avaliar e acalmar junto com você.',
+          'Ligue a câmera ou fale no microfone para o especialista avaliar e acompanhar a evolução junto com você.',
         interactionCue:
           override?.interactionCue ??
           lastAssistantMsg?.interactionCue ??
@@ -524,11 +596,36 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
         handoffNote: override?.handoffNote,
         cameraActive: override?.cameraActive ?? cameraActive,
         cameraPreviewDataUrl: preview,
+        cameraFrameTs: preview ? Date.now() : undefined,
+        activeClinicalTool: override?.activeClinicalTool ?? activeClinicalTool,
+        shownObject:
+          override?.shownObject !== undefined
+            ? override.shownObject
+            : activeShownObject || lastAssistantMsg?.shownObject || null,
+        progressEvaluation:
+          override?.progressEvaluation !== undefined
+            ? override.progressEvaluation
+            : lastAssistantMsg?.progressEvaluation || null,
+        caregiverExercise:
+          override?.caregiverExercise !== undefined
+            ? override.caregiverExercise
+            : activeCaregiverExercise || lastAssistantMsg?.caregiverExercise || null,
+        sensoryLevel:
+          override?.sensoryLevel !== undefined ? override.sensoryLevel : activeSensoryLevel,
+        breathingActive:
+          override?.breathingActive !== undefined ? override.breathingActive : breathingActive,
+        fonoCue: override?.fonoCue !== undefined ? override.fonoCue : activeFonoCue,
         updatedAt: Date.now(),
       };
     },
     [
+      activeCaregiverExercise,
+      activeClinicalTool,
+      activeFonoCue,
       activeProfile,
+      activeSensoryLevel,
+      activeShownObject,
+      breathingActive,
       cameraActive,
       captureCameraFrame,
       caregiverName,
@@ -565,17 +662,17 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
     sendStateToTV,
   ]);
 
-  // Transmissão contínua de vídeo da câmera ao vivo para a Smart TV (~2 quadros por segundo via WebSocket)
+  // Transmissão contínua de vídeo da câmera ao vivo para a Smart TV (~2.5 quadros/s com fallback HTTP automático)
   useEffect(() => {
     if (!open || !castToTV || !cameraActive) return;
     const pushFrame = () => {
-      const frame = captureCameraFrame(340, 0.52);
+      const frame = captureCameraFrame(400, 0.58);
       if (frame) {
         sendCameraFrameToTV(frame);
       }
     };
-    const firstId = window.setTimeout(pushFrame, 300);
-    const id = window.setInterval(pushFrame, 450);
+    const firstId = window.setTimeout(pushFrame, 180);
+    const id = window.setInterval(pushFrame, 380);
     return () => {
       window.clearTimeout(firstId);
       window.clearInterval(id);
@@ -774,6 +871,62 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
           usedCamera: Boolean(capturedCameraImage),
           createdAt: now,
         };
+        const rawProg = data.progressEvaluation as Partial<ProgressEvaluation> | undefined;
+        const parsedProgress: ProgressEvaluation | undefined =
+          rawProg && (rawProg.headline || rawProg.careOpinion)
+            ? {
+                trend:
+                  rawProg.trend === 'evoluindo' ||
+                  rawProg.trend === 'estavel' ||
+                  rawProg.trend === 'regredindo' ||
+                  rawProg.trend === 'avaliacao_inicial'
+                    ? (rawProg.trend as ProgressTrend)
+                    : 'avaliacao_inicial',
+                headline: String(rawProg.headline || '').trim(),
+                careOpinion: String(rawProg.careOpinion || '').trim(),
+                evidenceObserved: String(rawProg.evidenceObserved || '').trim(),
+                nextAdjustment: String(rawProg.nextAdjustment || '').trim(),
+              }
+            : undefined;
+
+        const rawExercise = data.caregiverExercise as Partial<CaregiverExerciseGuide> | undefined;
+        const parsedExercise: CaregiverExerciseGuide | undefined =
+          rawExercise && rawExercise.title && String(rawExercise.title).trim().length > 0
+            ? {
+                title: String(rawExercise.title).trim(),
+                goal: String(rawExercise.goal || '').trim(),
+                durationMinutes: Number(rawExercise.durationMinutes || 5),
+                stepByStep: Array.isArray(rawExercise.stepByStep)
+                  ? rawExercise.stepByStep
+                      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+                      .slice(0, 5)
+                  : [],
+                howToPraise: String(rawExercise.howToPraise || '').trim(),
+                avoidMistake: String(rawExercise.avoidMistake || '').trim(),
+              }
+            : undefined;
+
+        const rawObj = data.suggestedObject as
+          | { name?: string; interactionPrompt?: string }
+          | undefined;
+        const parsedShownObject: InteractiveObjectShowcase | undefined =
+          rawObj && typeof rawObj.name === 'string' && rawObj.name.trim().length > 0
+            ? buildObjectShowcaseCard(
+                rawObj.name.trim(),
+                typeof rawObj.interactionPrompt === 'string'
+                  ? rawObj.interactionPrompt.trim()
+                  : undefined,
+                activeProfile?.name
+              )
+            : undefined;
+
+        if (parsedShownObject) {
+          setActiveShownObject(parsedShownObject);
+        }
+        if (parsedExercise) {
+          setActiveCaregiverExercise(parsedExercise);
+        }
+
         const assistantMsgId = `a_${Date.now() + 1}`;
         const assistantMsg: AttendantMessage = {
           id: assistantMsgId,
@@ -796,6 +949,9 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
             typeof data.comparisonWithPrevious === 'string'
               ? data.comparisonWithPrevious.trim()
               : '',
+          progressEvaluation: parsedProgress,
+          caregiverExercise: parsedExercise,
+          shownObject: parsedShownObject,
           patientVisualMatch:
             typeof data.patientVisualMatch === 'string'
               ? (data.patientVisualMatch as PatientVisualMatch)
@@ -841,7 +997,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
         onAddMessages(userMsg, assistantMsg);
         setTextInput('');
 
-        // Espelha imediatamente a consulta + avaliação + voz na Smart TV
+        // Espelha imediatamente a consulta + avaliação + objeto favorito + exercício na Smart TV
         if (castToTV) {
           void sendStateToTV(
             {
@@ -858,6 +1014,9 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                 calmStatus,
                 evaluationSummary: assistantMsg.evaluationSummary || '',
                 comparisonWithPrevious: assistantMsg.comparisonWithPrevious || '',
+                progressEvaluation: parsedProgress || null,
+                caregiverExercise: parsedExercise || activeCaregiverExercise || null,
+                shownObject: parsedShownObject || activeShownObject || null,
                 patientVisualMatch: assistantMsg.patientVisualMatch,
                 visualIdentitySummary: assistantMsg.visualIdentitySummary,
                 matchedChildName: assistantMsg.matchedChildName,
@@ -1646,7 +1805,7 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                         true
                       );
                     } else {
-                      void sendStateToTV({ tvSection: 'caa' }, true);
+                      void sendStateToTV({ tvSection: 'rotina' }, true);
                     }
                   }}
                   className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
@@ -1661,11 +1820,49 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                       ? tvCount > 0
                         ? `Na TV ao vivo (${tvCount})`
                         : tvSocketConnected
-                        ? 'Enviando para TV'
+                        ? `TV Canal: ${phoneRoomCode}`
                         : 'Transmitir na TV'
                       : 'TV pausada'}
                   </span>
                 </button>
+
+                {!editingTvCode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTvCodeDraft(phoneRoomCode);
+                      setEditingTvCode(true);
+                    }}
+                    className="min-h-[38px] px-3 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-[#F4C983]" />
+                    <span>Código TV: {phoneRoomCode}</span>
+                  </button>
+                ) : (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = savePhoneRoomCode(normalizeTVRoomCode(tvCodeDraft));
+                      setPhoneRoomCode(clean);
+                      setEditingTvCode(false);
+                    }}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={tvCodeDraft}
+                      onChange={(e) => setTvCodeDraft(e.target.value.toUpperCase())}
+                      placeholder="Ex: 4417"
+                      className="w-24 min-h-[36px] px-2.5 rounded-lg bg-white text-[#182422] text-xs font-mono-num font-bold"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[36px] px-2.5 rounded-lg bg-[#F4C983] text-[#182422] text-xs font-bold cursor-pointer"
+                    >
+                      OK
+                    </button>
+                  </form>
+                )}
 
                 <AudioExplainButton
                   id="attendant_welcome_msg"
@@ -1761,6 +1958,18 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                     autoPlay
                     playsInline
                     muted
+                    onLoadedData={() => {
+                      if (castToTV) {
+                        const firstFrame = captureCameraFrame(400, 0.58);
+                        if (firstFrame) sendCameraFrameToTV(firstFrame);
+                      }
+                    }}
+                    onPlaying={() => {
+                      if (castToTV) {
+                        const liveFrame = captureCameraFrame(400, 0.58);
+                        if (liveFrame) sendCameraFrameToTV(liveFrame);
+                      }
+                    }}
                     className="w-full h-full object-cover"
                   />
                   <button
@@ -1923,6 +2132,350 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                 </button>
               );
             })}
+          </div>
+
+          {/* Barra de Ferramentas Clínicas Reais para Interagir na Consulta & TV */}
+          <div className="mt-2 pt-2 border-t border-[#EBF0EE] space-y-2">
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenToolDrawer((d) => (d === 'objetos' ? 'none' : 'objetos'))
+                }
+                className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  openToolDrawer === 'objetos' || activeShownObject
+                    ? 'bg-[#FFF5DF] border-[#E5BC6E] text-[#6B4409]'
+                    : 'bg-[#F4F6F5] border-[#DCE4E1] text-[#182422] hover:bg-[#EAF3F1]'
+                }`}
+              >
+                <Gift className="w-4 h-4 text-[#B87314]" />
+                <span>
+                  Objetos Favoritos ({extractChildFavoriteObjects(activeProfile).length})
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !breathingActive;
+                  setBreathingActive(next);
+                  const nextTool: ClinicalToolType | undefined = next ? 'respiracao' : undefined;
+                  setActiveClinicalTool(nextTool);
+                  if (castToTV) {
+                    void sendStateToTV(
+                      {
+                        childName: activeProfile?.name || '',
+                        tvSection: 'consulta',
+                        consultation: buildTVConsultationState({
+                          breathingActive: next,
+                          activeClinicalTool: nextTool,
+                        }),
+                      },
+                      true
+                    );
+                  }
+                }}
+                className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  breathingActive
+                    ? 'bg-[#0F2925] border-[#0F2925] text-white'
+                    : 'bg-[#F4F6F5] border-[#DCE4E1] text-[#182422] hover:bg-[#EAF3F1]'
+                }`}
+              >
+                <Wind className="w-4 h-4 text-[#2E6F67]" />
+                <span>{breathingActive ? 'Respiração na TV: Ativa' : 'Respiração Guiada (TO)'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenToolDrawer((d) => (d === 'termometro' ? 'none' : 'termometro'))
+                }
+                className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  openToolDrawer === 'termometro' || activeClinicalTool === 'termometro'
+                    ? 'bg-[#0F2925] border-[#0F2925] text-white'
+                    : 'bg-[#F4F6F5] border-[#DCE4E1] text-[#182422] hover:bg-[#EAF3F1]'
+                }`}
+              >
+                <Activity className="w-4 h-4 text-[#2E6F67]" />
+                <span>
+                  Termômetro Sensorial{activeSensoryLevel ? ` (${activeSensoryLevel}/5)` : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOpenToolDrawer((d) => (d === 'fono' ? 'none' : 'fono'))}
+                className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  openToolDrawer === 'fono' || activeClinicalTool === 'fono_gestos'
+                    ? 'bg-[#0F2925] border-[#0F2925] text-white'
+                    : 'bg-[#F4F6F5] border-[#DCE4E1] text-[#182422] hover:bg-[#EAF3F1]'
+                }`}
+              >
+                <MessageCircle className="w-4 h-4 text-[#2E6F67]" />
+                <span>Fono (Gestos e Sons)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenToolDrawer((d) => (d === 'exercicios' ? 'none' : 'exercicios'))
+                }
+                className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  openToolDrawer === 'exercicios'
+                    ? 'bg-[#0F2925] border-[#0F2925] text-white'
+                    : 'bg-[#EAF3F1] border-[#BFD9D2] text-[#183F3A] hover:bg-[#D8EAE5]'
+                }`}
+              >
+                <ClipboardList className="w-4 h-4 text-[#2E6F67]" />
+                <span>Exercícios p/ Responsável</span>
+              </button>
+            </div>
+
+            {openToolDrawer === 'objetos' && (
+              <div className="rounded-2xl bg-[#FFFDF7] border border-[#EBD5A7] p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#6B4409]">
+                    Toque em um objeto favorito do cadastro de {activeProfile?.name || 'seu filho'} para mostrar grande na TV e interagir:
+                  </div>
+                  {activeShownObject && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveShownObject(null);
+                        if (castToTV) {
+                          void sendStateToTV(
+                            {
+                              childName: activeProfile?.name || '',
+                              tvSection: 'consulta',
+                              consultation: buildTVConsultationState({ shownObject: null }),
+                            },
+                            true
+                          );
+                        }
+                      }}
+                      className="text-xs font-bold text-[#8E2A2A] underline cursor-pointer"
+                    >
+                      Ocultar objeto da TV
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                  {extractChildFavoriteObjects(activeProfile).map((obj) => {
+                    const selected = activeShownObject?.id === obj.id;
+                    return (
+                      <button
+                        key={obj.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveShownObject(obj);
+                          setActiveClinicalTool('objeto_favorito');
+                          if (castToTV) {
+                            void sendStateToTV(
+                              {
+                                childName: activeProfile?.name || '',
+                                tvSection: 'consulta',
+                                consultation: buildTVConsultationState({
+                                  shownObject: obj,
+                                  activeClinicalTool: 'objeto_favorito',
+                                  patientSpeech: obj.interactionPrompt,
+                                  interactionCue: `Olha o ${obj.name} na tela!`,
+                                }),
+                              },
+                              true
+                            );
+                            void sendSpeakToTV(`obj_${obj.id}`, obj.interactionPrompt, {
+                              specialistKey: stageSpecialist,
+                              label: stageInfo.label,
+                            });
+                          }
+                          void playExplanation({
+                            id: `att_obj_${obj.id}_${Date.now()}`,
+                            text: obj.interactionPrompt,
+                            specialistKey: stageSpecialist,
+                            label: stageInfo.label,
+                          });
+                        }}
+                        className={`p-2.5 rounded-xl border text-center flex flex-col items-center gap-1.5 cursor-pointer transition-colors ${
+                          selected
+                            ? 'bg-[#F4C983]/35 border-[#B87314] ring-2 ring-[#B87314]'
+                            : 'bg-white border-[#E7D4BA] hover:bg-[#FFF9EC]'
+                        }`}
+                      >
+                        <div
+                          className="w-12 h-12"
+                          dangerouslySetInnerHTML={{ __html: obj.svgMarkup || '' }}
+                        />
+                        <span className="text-xs font-bold text-[#182422] leading-tight">
+                          {obj.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {openToolDrawer === 'termometro' && (
+              <div className="rounded-2xl bg-[#F4F8F7] border border-[#BFD9D2] p-3 space-y-2">
+                <div className="text-xs font-bold text-[#183F3A]">
+                  Marque como {activeProfile?.name || 'o paciente'} está agora (exibe na TV e orienta a regulação):
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {SENSORY_THERMOMETER_LEVELS.map((lv) => {
+                    const active = activeSensoryLevel === lv.level;
+                    return (
+                      <button
+                        key={lv.level}
+                        type="button"
+                        onClick={() => {
+                          setActiveSensoryLevel(lv.level);
+                          setActiveClinicalTool('termometro');
+                          if (castToTV) {
+                            void sendStateToTV(
+                              {
+                                childName: activeProfile?.name || '',
+                                tvSection: 'consulta',
+                                consultation: buildTVConsultationState({
+                                  activeClinicalTool: 'termometro',
+                                  sensoryLevel: lv.level,
+                                }),
+                              },
+                              true
+                            );
+                          }
+                        }}
+                        className={`p-2.5 rounded-xl border text-left cursor-pointer ${
+                          active
+                            ? 'border-[#0F2925] ring-2 ring-[#0F2925] bg-white'
+                            : 'border-[#DCE4E1] bg-white hover:bg-[#EAF3F1]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: lv.color }}
+                          />
+                          <span className="text-xs font-bold text-[#182422]">
+                            {lv.level} · {lv.shortLabel}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#4B5D59] mt-1 leading-tight">
+                          {lv.clinicalAction}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {openToolDrawer === 'fono' && (
+              <div className="rounded-2xl bg-[#F4F8F7] border border-[#BFD9D2] p-3 space-y-2">
+                <div className="text-xs font-bold text-[#183F3A]">
+                  Estímulos de Fonoaudiologia (toque para projetar e falar na TV):
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {CLINICAL_FONO_CUES.map((cue) => (
+                    <button
+                      key={cue.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveFonoCue({
+                          title: cue.title,
+                          gesture: cue.gesture,
+                          instruction: cue.instruction,
+                        });
+                        setActiveClinicalTool('fono_gestos');
+                        if (castToTV) {
+                          void sendStateToTV(
+                            {
+                              childName: activeProfile?.name || '',
+                              tvSection: 'consulta',
+                              consultation: buildTVConsultationState({
+                                activeClinicalTool: 'fono_gestos',
+                                fonoCue: {
+                                  title: cue.title,
+                                  gesture: cue.gesture,
+                                  instruction: cue.instruction,
+                                },
+                              }),
+                            },
+                            true
+                          );
+                          void sendSpeakToTV(`fono_${cue.id}`, cue.spokenPhrase, {
+                            specialistKey: 'fono',
+                            label: SPECIALIST_CATALOG.fono.label,
+                          });
+                        }
+                        void playExplanation({
+                          id: `att_fono_${cue.id}_${Date.now()}`,
+                          text: cue.spokenPhrase,
+                          specialistKey: 'fono',
+                          label: SPECIALIST_CATALOG.fono.label,
+                        });
+                      }}
+                      className="p-2.5 rounded-xl bg-white border border-[#DCE4E1] hover:bg-[#EAF3F1] text-left cursor-pointer"
+                    >
+                      <div className="text-xs font-bold text-[#0F2925]">
+                        {cue.title} · <span className="text-[#9B6523]">{cue.gesture}</span>
+                      </div>
+                      <div className="text-[11px] text-[#4B5D59] mt-0.5 leading-snug">
+                        {cue.instruction}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {openToolDrawer === 'exercicios' && (
+              <div className="rounded-2xl bg-[#EAF3F1] border border-[#BFD9D2] p-3 space-y-2.5 max-h-60 overflow-y-auto">
+                <div className="text-xs font-bold text-[#0F2925]">
+                  Guia de Exercícios e Estímulo para o Responsável praticar em casa:
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {CLINICAL_HOME_EXERCISES.map((ex, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-white border border-[#DCE4E1] p-3 space-y-1.5 flex flex-col justify-between"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-bold text-[#0F2925]">
+                          {ex.title} ({ex.durationMinutes} min)
+                        </div>
+                        <div className="text-[11px] text-[#2E6F67] font-semibold">{ex.goal}</div>
+                        <ol className="list-decimal pl-4 text-[11px] text-[#22312E] space-y-0.5">
+                          {ex.stepByStep.map((s, sIdx) => (
+                            <li key={sIdx}>{s}</li>
+                          ))}
+                        </ol>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveCaregiverExercise(ex);
+                          if (castToTV) {
+                            void sendStateToTV(
+                              {
+                                childName: activeProfile?.name || '',
+                                tvSection: 'consulta',
+                                consultation: buildTVConsultationState({
+                                  caregiverExercise: ex,
+                                }),
+                              },
+                              true
+                            );
+                          }
+                        }}
+                        className="w-full min-h-[34px] px-2.5 rounded-lg bg-[#0F2925] text-white text-[11px] font-bold cursor-pointer mt-1"
+                      >
+                        Exibir exercício na TV
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -2352,6 +2905,159 @@ export const VoiceAttendantModal: React.FC<VoiceAttendantModalProps> = ({
                               </div>
                             </div>
                           )}
+                        </div>
+                      )}
+
+                      {/* Opinião Clínica sobre Evolução ou Regressão dos Cuidados */}
+                      {msg.progressEvaluation &&
+                        (msg.progressEvaluation.headline || msg.progressEvaluation.careOpinion) && (() => {
+                          const pe = msg.progressEvaluation!;
+                          const isEvo = pe.trend === 'evoluindo';
+                          const isReg = pe.trend === 'regredindo';
+                          return (
+                            <div
+                              className={`rounded-2xl border p-4 space-y-2 ${
+                                isEvo
+                                  ? 'bg-[#ECF7F2] border-[#9CD5BC]'
+                                  : isReg
+                                  ? 'bg-[#FDF4E7] border-[#E7BA78]'
+                                  : 'bg-[#F4F6F5] border-[#CBD8D3]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+                                {isEvo ? (
+                                  <TrendingUp className="w-4 h-4 text-[#185B46] shrink-0" />
+                                ) : isReg ? (
+                                  <TrendingDown className="w-4 h-4 text-[#9B4D12] shrink-0" />
+                                ) : (
+                                  <Minus className="w-4 h-4 text-[#2E6F67] shrink-0" />
+                                )}
+                                <span
+                                  className={
+                                    isEvo
+                                      ? 'text-[#185B46]'
+                                      : isReg
+                                      ? 'text-[#9B4D12]'
+                                      : 'text-[#183F3A]'
+                                  }
+                                >
+                                  {isEvo
+                                    ? 'Opinião sobre os Cuidados: EVOLUINDO'
+                                    : isReg
+                                    ? 'Atenção sobre os Cuidados: SINAIS DE REGRESSÃO'
+                                    : pe.trend === 'estavel'
+                                    ? 'Opinião sobre os Cuidados: ESTÁVEL'
+                                    : 'Avaliação Inicial dos Cuidados'}
+                                </span>
+                              </div>
+                              {pe.headline && (
+                                <p className="text-sm font-bold text-[#182422]">{pe.headline}</p>
+                              )}
+                              {pe.careOpinion && (
+                                <p className="text-xs sm:text-sm text-[#22312E] leading-relaxed">
+                                  {pe.careOpinion}
+                                </p>
+                              )}
+                              {pe.evidenceObserved && (
+                                <p className="text-xs text-[#394A47] leading-relaxed">
+                                  <strong>Sinais observados:</strong> {pe.evidenceObserved}
+                                </p>
+                              )}
+                              {pe.nextAdjustment && (
+                                <p className="text-xs font-semibold text-[#183F3A] leading-relaxed">
+                                  <strong>Ajuste recomendado:</strong> {pe.nextAdjustment}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                      {/* Objeto Favorito Mostrado na Interação */}
+                      {msg.shownObject && msg.shownObject.name && (
+                        <div className="rounded-2xl bg-[#FFFDF7] border border-[#EBD5A7] p-4 flex flex-col sm:flex-row items-center gap-4">
+                          <div
+                            className="w-20 h-20 rounded-xl bg-[#F4F6F5] border border-[#DCE4E1] p-1.5 shrink-0 flex items-center justify-center"
+                            dangerouslySetInnerHTML={{ __html: msg.shownObject.svgMarkup || '' }}
+                          />
+                          <div className="flex-1 text-center sm:text-left space-y-1">
+                            <div className="text-[11px] font-bold uppercase text-[#8A5A12]">
+                              Objeto favorito do cadastro usado na interação
+                            </div>
+                            <div className="text-base font-bold text-[#182422]">
+                              {msg.shownObject.name}
+                            </div>
+                            <p className="text-xs sm:text-sm text-[#4B5D59]">
+                              {msg.shownObject.interactionPrompt}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveShownObject(msg.shownObject!);
+                              if (castToTV) {
+                                void sendStateToTV(
+                                  {
+                                    childName: activeProfile?.name || '',
+                                    tvSection: 'consulta',
+                                    consultation: buildTVConsultationState({
+                                      shownObject: msg.shownObject!,
+                                      activeClinicalTool: 'objeto_favorito',
+                                    }),
+                                  },
+                                  true
+                                );
+                              }
+                            }}
+                            className="min-h-[40px] px-3.5 rounded-xl bg-[#0F2925] text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                          >
+                            Mostrar na TV
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Exercício de Estímulo para o Responsável Fazer em Casa */}
+                      {msg.caregiverExercise && msg.caregiverExercise.title && (
+                        <div className="rounded-2xl bg-[#EAF3F1] border border-[#BFD9D2] p-4 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#0F2925]">
+                              <ClipboardList className="w-4 h-4 text-[#2E6F67] shrink-0" />
+                              <span>
+                                Exercício de Estímulo em Casa ({msg.caregiverExercise.durationMinutes || 5} min):{' '}
+                                {msg.caregiverExercise.title}
+                              </span>
+                            </div>
+                            <AudioExplainButton
+                              id={`att_ex_${msg.id}`}
+                              text={`Exercício para fazer em casa: ${msg.caregiverExercise.title}. Objetivo: ${msg.caregiverExercise.goal}. Passo a passo: ${msg.caregiverExercise.stepByStep.join('. ')}. Como elogiar: ${msg.caregiverExercise.howToPraise}.`}
+                              specialistKey={msg.specialistKey}
+                              idleLabel="Ouvir exercício"
+                              compact
+                            />
+                          </div>
+                          {msg.caregiverExercise.goal && (
+                            <p className="text-xs sm:text-sm text-[#18443D] font-semibold">
+                              Objetivo: {msg.caregiverExercise.goal}
+                            </p>
+                          )}
+                          {msg.caregiverExercise.stepByStep?.length > 0 && (
+                            <ol className="list-decimal pl-5 space-y-1 text-xs sm:text-sm text-[#182422]">
+                              {msg.caregiverExercise.stepByStep.map((st, idx) => (
+                                <li key={idx}>{st}</li>
+                              ))}
+                            </ol>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
+                            {msg.caregiverExercise.howToPraise && (
+                              <div className="rounded-xl bg-white/80 p-2.5 text-[#185B46]">
+                                <strong>Como elogiar:</strong> {msg.caregiverExercise.howToPraise}
+                              </div>
+                            )}
+                            {msg.caregiverExercise.avoidMistake && (
+                              <div className="rounded-xl bg-white/80 p-2.5 text-[#7C4E18]">
+                                <strong>O que evitar:</strong> {msg.caregiverExercise.avoidMistake}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
 

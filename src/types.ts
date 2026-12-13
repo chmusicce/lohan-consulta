@@ -149,6 +149,45 @@ export type PatientVisualMatch =
   | 'no_person_visible'
   | 'no_camera';
 
+export type ProgressTrend = 'evoluindo' | 'estavel' | 'regredindo' | 'avaliacao_inicial';
+
+export interface ProgressEvaluation {
+  trend: ProgressTrend;
+  headline: string;
+  careOpinion: string;
+  evidenceObserved: string;
+  nextAdjustment: string;
+}
+
+export interface CaregiverExerciseGuide {
+  title: string;
+  goal: string;
+  durationMinutes: number;
+  stepByStep: string[];
+  howToPraise: string;
+  avoidMistake: string;
+}
+
+export interface InteractiveObjectShowcase {
+  id: string;
+  name: string;
+  category: string;
+  iconKey: string;
+  accentColor: string;
+  bgColor: string;
+  interactionPrompt: string;
+  spokenPhrase?: string;
+  svgMarkup?: string;
+}
+
+export type ClinicalToolType =
+  | 'consulta'
+  | 'objeto_favorito'
+  | 'respiracao'
+  | 'termometro'
+  | 'fono_gestos'
+  | 'primeiro_depois';
+
 export interface TVConsultationState {
   active: boolean;
   specialistKey: SpecialistVoiceKey;
@@ -164,12 +203,20 @@ export interface TVConsultationState {
   patientVisualMatch?: PatientVisualMatch;
   visualIdentitySummary?: string;
   matchedChildName?: string;
+  activeClinicalTool?: ClinicalToolType;
+  shownObject?: InteractiveObjectShowcase | null;
+  progressEvaluation?: ProgressEvaluation | null;
+  caregiverExercise?: CaregiverExerciseGuide | null;
+  sensoryLevel?: 1 | 2 | 3 | 4 | 5;
+  breathingActive?: boolean;
+  fonoCue?: { title: string; instruction: string; gesture: string } | null;
   sessionCycle: number;
   needsRepeatSession: boolean;
   didSwitchSpecialist: boolean;
   handoffNote?: string;
   cameraActive: boolean;
   cameraPreviewDataUrl?: string;
+  cameraFrameTs?: number;
   updatedAt: number;
 }
 
@@ -192,6 +239,9 @@ export interface AttendantMessage {
   patientVisualMatch?: PatientVisualMatch;
   visualIdentitySummary?: string;
   matchedChildName?: string;
+  progressEvaluation?: ProgressEvaluation;
+  caregiverExercise?: CaregiverExerciseGuide;
+  shownObject?: InteractiveObjectShowcase;
   needsRepeatSession?: boolean;
   repeatReason?: string;
   sessionCycle?: number;

@@ -36,11 +36,21 @@ import {
   Smartphone,
   Download,
   KeyRound,
+  Wind,
+  Activity,
+  Gift,
+  ClipboardList,
 } from 'lucide-react';
 import type { ChildProfile, TVAdaptationPack } from '../types';
 import type { VisualRoutineState } from '../utils/storage';
 import { speakPortuguese } from '../utils/speech';
 import { DEFAULT_TV_ROOM, useTVCast, type TVSyncState } from '../hooks/useTVCast';
+import {
+  CLINICAL_FONO_CUES,
+  CLINICAL_HOME_EXERCISES,
+  SENSORY_THERMOMETER_LEVELS,
+  extractChildFavoriteObjects,
+} from '../utils/clinicalObjects';
 import {
   PHONE_BRAND_OPTIONS,
   TV_BRAND_OPTIONS,
@@ -210,7 +220,12 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
   onRegisterCloudTVDevice,
 }) => {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
-  const [tvSection, setTvSection] = useState<'caa' | 'rotina' | 'estimulos'>('caa');
+  const [tvSection, setTvSection] = useState<'ferramentas' | 'rotina' | 'estimulos' | 'caa'>(
+    'ferramentas'
+  );
+  const [activeSensoryLevel, setActiveSensoryLevel] = useState<number>(2);
+  const [breathingOnTV, setBreathingOnTV] = useState<boolean>(false);
+  const [selectedObjId, setSelectedObjId] = useState<string | null>(null);
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
@@ -289,12 +304,36 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
     sendSpeakToTV,
     confirmTVDevice,
     registerPhoneDevice,
+    discoverNearbyTV,
   } = useTVCast({
     roomCode: activeRoomCode || DEFAULT_TV_ROOM,
     role: 'phone',
     enabled: true,
     onRemoteState: handleRemoteTVState,
   });
+
+  // Auto-detecta Smart TV aberta no mesmo Wi-Fi e sincroniza código automaticamente
+  useEffect(() => {
+    if (tvCount > 0) return;
+    let cancelled = false;
+    const check = async () => {
+      const found = await discoverNearbyTV();
+      if (cancelled || !found?.found || !found.roomCode) return;
+      const norm = normalizeTVRoomCode(found.roomCode);
+      if (norm && norm !== activeRoomCode) {
+        savePhoneRoomCode(norm);
+        setActiveRoomCode(norm);
+        setRoomCodeInput(norm);
+        setRoomCodeNotice(`Smart TV encontrada automaticamente no mesmo Wi-Fi (canal ${norm})!`);
+      }
+    };
+    void check();
+    const id = window.setInterval(check, 6000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [tvCount, activeRoomCode, discoverNearbyTV]);
 
   useEffect(() => {
     if (!connected) return;
@@ -388,9 +427,11 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
   // Sincroniza estado completo para a TV sempre que algo muda no celular (exceto durante consulta ao vivo aberta)
   useEffect(() => {
     if (suppressSync) return;
+    const mappedSection: 'consulta' | 'rotina' | 'estimulos' | 'caa' =
+      tvSection === 'ferramentas' ? 'consulta' : tvSection;
     void sendStateToTV({
       childName: activeProfile?.name || '',
-      tvSection,
+      tvSection: mappedSection,
       routine,
       adaptation: currentPack,
       timer: {
@@ -457,10 +498,12 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
 
   const handleSendToTVNow = async () => {
     setSentNotice(null);
+    const mappedSection: 'consulta' | 'rotina' | 'estimulos' | 'caa' =
+      tvSection === 'ferramentas' ? 'consulta' : tvSection;
     await sendStateToTV(
       {
         childName: activeProfile?.name || '',
-        tvSection,
+        tvSection: mappedSection,
         routine,
         adaptation: currentPack,
         timer: {
@@ -628,14 +671,14 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
         <div className="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-[#DCE4E1] overflow-x-auto">
           <button
             type="button"
-            onClick={() => setTvSection('caa')}
+            onClick={() => setTvSection('ferramentas')}
             className={`min-h-[46px] px-4 sm:px-5 rounded-xl text-sm sm:text-base font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              tvSection === 'caa'
+              tvSection === 'ferramentas'
                 ? 'bg-[#2E6F67] text-white'
                 : 'text-[#394A47] hover:bg-[#EAF3F1]'
             }`}
           >
-            Prancha de Voz (CAA)
+            Ferramentas Clínicas
           </button>
           <button
             type="button"
@@ -658,6 +701,17 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
             }`}
           >
             Fono e Emoções
+          </button>
+          <button
+            type="button"
+            onClick={() => setTvSection('caa')}
+            className={`min-h-[46px] px-4 sm:px-5 rounded-xl text-sm sm:text-base font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              tvSection === 'caa'
+                ? 'bg-[#2E6F67] text-white'
+                : 'text-[#394A47] hover:bg-[#EAF3F1]'
+            }`}
+          >
+            Prancha CAA (Opcional)
           </button>
         </div>
 
@@ -689,7 +743,7 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
                 className="min-h-[48px] px-4 rounded-xl border border-[#BFD9D2] bg-[#EAF3F1] hover:bg-[#D8EAE5] text-[#183F3A] text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <PlayCircle className="w-4 h-4 text-[#2E6F67]" />
-                <span>Ver vídeo: Prancha e Rotina</span>
+                <span>Ver vídeo: Ferramentas</span>
               </button>
             )}
             <button
@@ -712,12 +766,278 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
         )}
       </div>
 
-      {/* 1. Prancha de Comunicação Alternativa (CAA) com Voz */}
+      {/* 1. Ferramentas Clínicas Reais para Consulta & Estímulo na TV */}
+      {tvSection === 'ferramentas' && (() => {
+        const favoriteObjs = extractChildFavoriteObjects(activeProfile);
+        const sendClinicalToolToTV = (patch: Record<string, unknown>, spoken?: string) => {
+          void sendStateToTV(
+            {
+              childName: activeProfile?.name || '',
+              tvSection: 'consulta',
+              consultation: {
+                active: true,
+                specialistKey: 'to',
+                specialistLabel: 'Dra. Helena · Terapeuta Ocupacional',
+                childName: activeProfile?.name || '',
+                caregiverName: '',
+                patientSpeech:
+                  spoken ||
+                  (activeProfile
+                    ? `Oi ${activeProfile.name}, vamos fazer essa atividade juntos com calma!`
+                    : 'Vamos fazer essa atividade juntos com calma!'),
+                caregiverGuidance:
+                  'Ferramenta clínica ativa na Smart TV para estimular e acompanhar o paciente.',
+                interactionCue: 'Acompanhe na tela da TV',
+                calmStatus: 'em_regulacao',
+                evaluationSummary: '',
+                comparisonWithPrevious: '',
+                sessionCycle: 1,
+                needsRepeatSession: false,
+                didSwitchSpecialist: false,
+                cameraActive: false,
+                updatedAt: Date.now(),
+                ...patch,
+              },
+            },
+            true
+          );
+          if (spoken) {
+            speakPortuguese(spoken);
+            void sendSpeakToTV(`tool_${Date.now()}`, spoken, {
+              specialistKey: 'to',
+              label: 'Dra. Helena · Terapeuta Ocupacional',
+            });
+          }
+        };
+
+        return (
+          <section className="space-y-6">
+            {/* A. Objetos Favoritos do Cadastro para Mostrar Grande na TV */}
+            <div className="bg-white rounded-3xl border border-[#DCE4E1] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-[#182422] flex items-center gap-2">
+                    <Gift className="w-5 h-5 text-[#B87314]" />
+                    <span>
+                      Objetos Favoritos de {activeProfile?.name || 'seu filho'} (do Cadastro)
+                    </span>
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#4B5D59] mt-0.5">
+                    Toque em um objeto para o especialista mostrar bem grande na TV e estimular o olhar, a fala e o vínculo.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                {favoriteObjs.map((obj) => {
+                  const active = selectedObjId === obj.id;
+                  return (
+                    <button
+                      key={obj.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedObjId(obj.id);
+                        sendClinicalToolToTV(
+                          {
+                            activeClinicalTool: 'objeto_favorito',
+                            shownObject: obj,
+                            interactionCue: `Olha o ${obj.name} aqui na TV!`,
+                          },
+                          obj.interactionPrompt
+                        );
+                      }}
+                      className={`p-3.5 rounded-2xl border-2 text-center flex flex-col items-center gap-2 cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#FFF5DF] border-[#B87314]'
+                          : 'bg-[#FAFCFB] border-[#DCE4E1] hover:bg-[#FFF9EC]'
+                      }`}
+                    >
+                      <div
+                        className="w-16 h-16"
+                        dangerouslySetInnerHTML={{ __html: obj.svgMarkup || '' }}
+                      />
+                      <span className="text-sm font-bold text-[#182422]">{obj.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* B. Termômetro Sensorial (1 a 5) + Respiração Guiada (TO) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="bg-white rounded-3xl border border-[#DCE4E1] p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-[#182422] flex items-center gap-2">
+                    <Activity className="w-5 h-5 text-[#2E6F67]" />
+                    <span>Termômetro Sensorial e Emocional (1 a 5)</span>
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                  {SENSORY_THERMOMETER_LEVELS.map((lv) => {
+                    const active = activeSensoryLevel === lv.level;
+                    return (
+                      <button
+                        key={lv.level}
+                        type="button"
+                        onClick={() => {
+                          setActiveSensoryLevel(lv.level);
+                          sendClinicalToolToTV({
+                            activeClinicalTool: 'termometro',
+                            sensoryLevel: lv.level,
+                            interactionCue: `Nível ${lv.level}: ${lv.shortLabel}`,
+                            caregiverGuidance: lv.clinicalAction,
+                          });
+                        }}
+                        className={`p-3 rounded-2xl border text-left cursor-pointer ${
+                          active
+                            ? 'border-[#0F2925] ring-2 ring-[#0F2925] bg-[#F4F8F7]'
+                            : 'border-[#DCE4E1] bg-white hover:bg-[#F4F6F5]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: lv.color }}
+                          />
+                          <span className="text-xs font-bold text-[#182422]">
+                            {lv.level} · {lv.shortLabel}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#4B5D59] mt-1 leading-snug">
+                          {lv.clinicalAction}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-3xl border border-[#DCE4E1] p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-[#182422] flex items-center gap-2">
+                    <Wind className="w-5 h-5 text-[#2E6F67]" />
+                    <span>Respiração Guiada &amp; Fono (Gestos e Sons)</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !breathingOnTV;
+                      setBreathingOnTV(next);
+                      sendClinicalToolToTV(
+                        {
+                          activeClinicalTool: next ? 'respiracao' : undefined,
+                          breathingActive: next,
+                          interactionCue: 'Respire devagar acompanhando o círculo',
+                        },
+                        next
+                          ? 'Vamos respirar bem devagar juntos: puxa o ar cheirando a florzinha... e solta soprando a velinha.'
+                          : undefined
+                      );
+                    }}
+                    className={`min-h-[42px] px-4 rounded-xl text-xs font-bold cursor-pointer ${
+                      breathingOnTV
+                        ? 'bg-[#0F2925] text-white'
+                        : 'bg-[#EAF3F1] text-[#183F3A] border border-[#BFD9D2]'
+                    }`}
+                  >
+                    {breathingOnTV ? 'Respiração Ativa na TV' : 'Abrir Respiração na TV'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {CLINICAL_FONO_CUES.map((cue) => (
+                    <button
+                      key={cue.id}
+                      type="button"
+                      onClick={() =>
+                        sendClinicalToolToTV(
+                          {
+                            specialistKey: 'fono',
+                            specialistLabel: 'Fga. Camila · Fonoaudióloga',
+                            activeClinicalTool: 'fono_gestos',
+                            fonoCue: {
+                              title: cue.title,
+                              gesture: cue.gesture,
+                              instruction: cue.instruction,
+                            },
+                            interactionCue: `${cue.title}: ${cue.gesture}`,
+                          },
+                          cue.spokenPhrase
+                        )
+                      }
+                      className="p-3 rounded-2xl bg-[#FAFCFB] border border-[#DCE4E1] hover:bg-[#EAF3F1] text-left cursor-pointer"
+                    >
+                      <div className="text-xs font-bold text-[#0F2925]">
+                        {cue.title} · <span className="text-[#9B6523]">{cue.gesture}</span>
+                      </div>
+                      <div className="text-[11px] text-[#4B5D59] mt-0.5 leading-snug">
+                        {cue.instruction}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* C. Orientação de Exercícios e Estímulo para o Responsável fazer em casa */}
+            <div className="bg-white rounded-3xl border border-[#DCE4E1] p-5 sm:p-6 space-y-4">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-[#182422] flex items-center gap-2">
+                  <ClipboardList className="w-5 h-5 text-[#2E6F67]" />
+                  <span>Exercícios de Estímulo em Casa para o Responsável</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-[#4B5D59] mt-0.5">
+                  Atividades práticas usadas em consultório de TO, ABA e Fono para você aplicar com tranquilidade em casa e acompanhar a evolução.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {CLINICAL_HOME_EXERCISES.map((ex, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-2xl bg-[#F4F8F7] border border-[#CFE0DC] p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-[#2E6F67]">
+                        Duração: {ex.durationMinutes} min
+                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-[#0F2925]">{ex.title}</h3>
+                      <p className="text-xs text-[#394A47] font-medium">Objetivo: {ex.goal}</p>
+                      <ol className="list-decimal pl-4 space-y-1 text-xs text-[#182422]">
+                        {ex.stepByStep.map((s, sIdx) => (
+                          <li key={sIdx}>{s}</li>
+                        ))}
+                      </ol>
+                      <div className="text-[11px] text-[#185B46] bg-white rounded-xl p-2">
+                        <strong>Como elogiar:</strong> {ex.howToPraise}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        sendClinicalToolToTV({
+                          caregiverExercise: ex,
+                          interactionCue: `Exercício: ${ex.title}`,
+                          caregiverGuidance: ex.goal,
+                        })
+                      }
+                      className="w-full min-h-[42px] px-4 rounded-xl bg-[#0F2925] hover:bg-[#193E38] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Exibir este exercício na TV
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* 4. Prancha de Comunicação Alternativa (CAA) — Opcional */}
       {tvSection === 'caa' && (
         <section className="space-y-4">
           {!fullscreen && (
             <p className="text-sm text-[#4B5D59]">
-              Toque em qualquer cartão abaixo no celular: ele fala na hora e também aparece e fala automaticamente na Smart TV conectada.
+              Prancha opcional de cartões com voz: só aparece na TV se você selecionar esta aba.
             </p>
           )}
           <div
@@ -1405,7 +1725,7 @@ export const TVModeTab: React.FC<TVModeTabProps> = ({
                         void sendStateToTV(
                           {
                             childName: activeProfile?.name || '',
-                            tvSection,
+                            tvSection: tvSection === 'ferramentas' ? 'consulta' : tvSection,
                             routine,
                             adaptation: currentPack,
                             timer: { totalTimerSecs, remainingSecs, timerRunning },

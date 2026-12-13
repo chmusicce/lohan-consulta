@@ -30,6 +30,12 @@ import {
   Download,
   KeyRound,
   X,
+  Wind,
+  Activity,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  ClipboardList,
 } from 'lucide-react';
 import {
   DEFAULT_TV_ROOM,
@@ -37,6 +43,7 @@ import {
   type TVRemoteSpeakEvent,
   type TVSyncState,
 } from '../hooks/useTVCast';
+import { SENSORY_THERMOMETER_LEVELS } from '../utils/clinicalObjects';
 import { speakPortuguese } from '../utils/speech';
 import { useVoicePlayer } from '../contexts/VoicePlayerContext';
 import { usePWAInstall } from '../hooks/usePWA';
@@ -123,10 +130,14 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
     errorMessage: voiceErrorMessage,
   } = useVoicePlayer();
 
+  const [liveCamFrame, setLiveCamFrame] = useState<string>('');
+  const [localBreathingDemo, setLocalBreathingDemo] = useState(false);
+  const lastWsFrameAtRef = React.useRef<number>(0);
+
   const [syncedState, setSyncedState] = useState<TVSyncState>({
     roomCode,
     childName: '',
-    tvSection: 'caa',
+    tvSection: 'consulta',
     routine: {
       nowTitle: 'Brincar',
       nowIcon: 'play',
@@ -266,13 +277,53 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
     [playExplanation, tvSoundEnabled]
   );
 
+  const handleRemoteCameraFrame = useCallback((frame: string) => {
+    lastWsFrameAtRef.current = Date.now();
+    setLiveCamFrame(frame);
+    setSyncedState((prev) => ({
+      ...prev,
+      tvSection: 'consulta',
+      consultation: prev.consultation
+        ? {
+            ...prev.consultation,
+            active: true,
+            cameraActive: true,
+            cameraPreviewDataUrl: frame,
+          }
+        : prev.consultation,
+    }));
+  }, []);
+
   const { connected, phoneCount, registerTVDevice } = useTVCast({
     roomCode,
     role: 'tv',
     enabled: true,
     onRemoteState: handleRemoteState,
     onRemoteSpeak: handleRemoteSpeak,
+    onRemoteCameraFrame: handleRemoteCameraFrame,
   });
+
+  // Fallback contínuo de vídeo JPEG ao vivo caso quadros via WebSocket atrasem
+  useEffect(() => {
+    const camOn = Boolean(syncedState.consultation?.active && syncedState.consultation?.cameraActive);
+    if (!camOn) return;
+    let inFlight = false;
+    const id = window.setInterval(() => {
+      if (inFlight || Date.now() - lastWsFrameAtRef.current < 1200) return;
+      inFlight = true;
+      const nextUrl = `/api/tv-cast/live-frame.jpg?room=${encodeURIComponent(roomCode)}&t=${Date.now()}`;
+      const probe = new Image();
+      probe.onload = () => {
+        inFlight = false;
+        setLiveCamFrame(nextUrl);
+      };
+      probe.onerror = () => {
+        inFlight = false;
+      };
+      probe.src = nextUrl;
+    }, 600);
+    return () => window.clearInterval(id);
+  }, [roomCode, syncedState.consultation?.active, syncedState.consultation?.cameraActive]);
 
   useEffect(() => {
     if (!connected) return;
@@ -628,6 +679,59 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
 
       {/* Conteúdo Espelhado em Tempo Real pelo Celular */}
       <main className="flex-1 flex flex-col justify-center">
+        {syncedState.tvSection === 'consulta' && !syncedState.consultation && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <section className="rounded-3xl bg-[#11312C] border-2 border-[#2E6F67] p-6 sm:p-8 space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#F4C983]">
+                Sala Clínica Real Pronta na TV
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
+                Aguardando a consulta ao vivo do celular
+              </h2>
+              <p className="text-sm sm:text-base text-[#D2E4E0] leading-relaxed">
+                Ligue a câmera na consulta do celular para transmitir o vídeo ao vivo aqui junto com o especialista, os objetos favoritos do cadastro da criança, a avaliação de evolução e os exercícios de estímulo para casa.
+              </p>
+              <div className="rounded-2xl bg-[#0B1E1B] border border-white/15 p-4 text-xs sm:text-sm text-[#8EE0C7] font-semibold">
+                Ferramentas clínicas disponíveis: Vídeo ao vivo · Objetos Favoritos · Primeiro → Depois · Termômetro Sensorial · Respiração Guiada · Exercícios para Casa
+              </div>
+            </section>
+
+            <section className="rounded-3xl bg-[#11312C] border-2 border-[#2E6F67] p-6 sm:p-8 space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#9ED0C7]">
+                Quadro Primeiro → Depois &amp; Regulação
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-white text-[#182422] p-4 text-center">
+                  <div className="text-xs font-bold text-[#2E6F67]">PRIMEIRO</div>
+                  <div className="text-xl font-bold mt-1">{syncedState.routine.nowTitle}</div>
+                </div>
+                <div className="rounded-2xl bg-white text-[#182422] p-4 text-center">
+                  <div className="text-xs font-bold text-[#9B6523]">DEPOIS</div>
+                  <div className="text-xl font-bold mt-1">{syncedState.routine.nextTitle}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLocalBreathingDemo((v) => !v)}
+                className="min-h-[46px] px-5 rounded-xl bg-[#F4C983] text-[#182422] text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Wind className="w-4 h-4" />
+                <span>{localBreathingDemo ? 'Ocultar Guia de Respiração' : 'Abrir Guia de Respiração Calma'}</span>
+              </button>
+              {localBreathingDemo && (
+                <div className="rounded-2xl bg-[#0B1E1B] border border-[#8EE0C7]/50 p-4 flex items-center gap-4">
+                  <div className="w-20 h-20 rounded-full bg-[#2E6F67] border-4 border-[#8EE0C7] flex items-center justify-center text-xs font-bold text-center animate-pulse shrink-0">
+                    Inspire 4s<br />Solte 4s
+                  </div>
+                  <p className="text-sm text-[#E5F2EF]">
+                    Puxe o ar devagar pelo nariz (cheirando a florzinha) e solte bem suave pela boca (soprando a velinha).
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
         {syncedState.tvSection === 'consulta' && syncedState.consultation && (() => {
           const c = syncedState.consultation;
           const isTvSpeaking =
@@ -637,11 +741,12 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
             c.calmStatus === 'calmo'
               ? 'Totalmente calmo e regulado'
               : c.calmStatus === 'agitado'
-              ? 'Ainda agitado · Recomendado repetir sessão'
+              ? 'Ainda agitado · Acompanhamento ativo'
               : 'Em regulação · Acalmando aos poucos';
+          const effectiveCamSrc = liveCamFrame || c.cameraPreviewDataUrl || '';
 
           return (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {voiceErrorMessage && (
                 <div className="rounded-2xl bg-[#F4C983] text-[#182422] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm sm:text-base font-bold">
@@ -665,8 +770,8 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
                 </div>
               )}
 
-              <section className="rounded-3xl bg-[#11312C] border-2 border-[#F4C983]/60 p-6 sm:p-9 grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-7 items-center">
-                <div className="flex flex-col items-center gap-3 mx-auto lg:mx-0">
+              <section className="rounded-3xl bg-[#11312C] border-2 border-[#F4C983]/60 p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 items-start">
+                <div className="flex flex-col items-center gap-4">
                   <SpecialistAvatar
                     specialistKey={c.specialistKey}
                     size="hero"
@@ -680,37 +785,125 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
                       {isTvSpeaking ? 'Falando ao vivo na TV' : `Sessão #${c.sessionCycle || 1}`}
                     </div>
                   </div>
-                </div>
 
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-2 flex-1 min-w-[240px]">
-                      <div className="inline-flex items-center gap-2 text-sm font-bold text-[#F4C983]">
-                        <HeartHandshake className="w-5 h-5" />
-                        <span>
-                          Atenção especial para {c.childName || 'você'}
+                  {c.cameraActive && (
+                    <div className="w-full rounded-2xl overflow-hidden border-3 border-[#8EE0C7] bg-black shadow-xl">
+                      <div className="px-3 py-1.5 bg-[#16443C] text-xs font-bold text-[#8EE0C7] flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>CÂMERA AO VIVO DO CELULAR</span>
                         </span>
+                        <span>AO VIVO</span>
                       </div>
-                      {c.interactionCue && (
-                        <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-[#FFF6E0] leading-tight text-balance">
-                          {c.interactionCue}
-                        </h2>
-                      )}
-                    </div>
-
-                    {c.cameraActive && c.cameraPreviewDataUrl && (
-                      <div className="rounded-2xl overflow-hidden border-2 border-[#8EE0C7] bg-black shrink-0 w-40 sm:w-48">
+                      {effectiveCamSrc ? (
                         <img
-                          src={c.cameraPreviewDataUrl}
+                          src={effectiveCamSrc}
                           alt="Câmera ao vivo do celular"
                           referrerPolicy="no-referrer"
                           className="w-full aspect-video object-cover"
                         />
-                        <div className="px-2.5 py-1 bg-[#0D211E] text-[11px] font-semibold text-[#8EE0C7] flex items-center gap-1.5">
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>Câmera ao vivo</span>
+                      ) : (
+                        <div className="aspect-video flex items-center justify-center p-4 text-center text-xs font-semibold text-[#9ED0C7]">
+                          Recebendo vídeo da câmera do celular...
                         </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  {/* Vitrine de Objeto Favorito da Criança */}
+                  {c.shownObject && c.shownObject.name && (
+                    <div className="rounded-3xl bg-[#FFFDF7] text-[#182422] border-4 border-[#F4C983] p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4">
+                      {c.shownObject.svgMarkup && (
+                        <div
+                          className="w-32 h-32 rounded-2xl bg-[#F4F6F5] border border-[#DCE4E1] p-2 shrink-0 flex items-center justify-center"
+                          dangerouslySetInnerHTML={{ __html: c.shownObject.svgMarkup }}
+                        />
+                      )}
+                      <div className="text-center sm:text-left">
+                        <div className="text-xs font-bold uppercase tracking-wide text-[#2E6F67]">
+                          Objeto favorito do cadastro
+                        </div>
+                        <div className="text-2xl sm:text-3xl font-bold text-[#0F2925]">
+                          {c.shownObject.name}
+                        </div>
+                        <p className="text-base sm:text-lg text-[#2B3D39] mt-1">
+                          {c.shownObject.interactionPrompt}
+                        </p>
                       </div>
+                    </div>
+                  )}
+
+                  {/* Ferramentas Clínicas Interativas Ativas na TV */}
+                  {(c.breathingActive || c.activeClinicalTool === 'respiracao') && (
+                    <div className="rounded-2xl bg-[#0B1E1B] border-2 border-[#8EE0C7] p-4 flex items-center gap-4">
+                      <div className="w-24 h-24 rounded-full bg-[#2E6F67] border-4 border-[#8EE0C7] flex items-center justify-center text-xs font-bold text-center animate-pulse shrink-0">
+                        Inspire 4s<br />Solte 4s
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold uppercase text-[#F4C983]">
+                          Ferramenta Clínica (TO) · Respiração Calma
+                        </div>
+                        <div className="text-lg font-bold text-white mt-0.5">
+                          Respire bem devagar acompanhando o círculo
+                        </div>
+                        <p className="text-sm text-[#CBE2DD]">
+                          Cheire a florzinha puxando o ar... e sopre a velinha soltando bem devagar.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {(c.activeClinicalTool === 'termometro' || typeof c.sensoryLevel === 'number') && (
+                    <div className="rounded-2xl bg-[#0B1E1B] border-2 border-[#8EE0C7] p-4 space-y-2.5">
+                      <div className="text-xs font-bold uppercase text-[#F4C983] flex items-center gap-1.5">
+                        <Activity className="w-4 h-4" />
+                        <span>Termômetro Sensorial e Emocional (1 a 5)</span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-2">
+                        {SENSORY_THERMOMETER_LEVELS.map((lv) => {
+                          const active = c.sensoryLevel === lv.level;
+                          return (
+                            <div
+                              key={lv.level}
+                              className={`rounded-xl p-2.5 text-center border-2 ${
+                                active
+                                  ? 'border-white text-[#182422] font-bold scale-[1.03]'
+                                  : 'border-white/15 bg-[#13332E] text-[#CBE2DD]'
+                              }`}
+                              style={active ? { backgroundColor: lv.color } : undefined}
+                            >
+                              <div className="text-xs sm:text-sm font-bold">{lv.level} · {lv.shortLabel}</div>
+                              <div className="text-[11px] mt-0.5 leading-tight">{lv.clinicalAction}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {c.activeClinicalTool === 'fono_gestos' && c.fonoCue && (
+                    <div className="rounded-2xl bg-[#0B1E1B] border-2 border-[#8EE0C7] p-4 space-y-1">
+                      <div className="text-xs font-bold uppercase text-[#F4C983]">
+                        Fonoaudiologia · Estímulo Visual e Imitação
+                      </div>
+                      <div className="text-2xl font-bold text-white">
+                        {c.fonoCue.title} — <span className="text-[#F4C983]">{c.fonoCue.gesture}</span>
+                      </div>
+                      <p className="text-base text-[#D2E4E0]">{c.fonoCue.instruction}</p>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-sm font-bold text-[#F4C983]">
+                      <HeartHandshake className="w-5 h-5" />
+                      <span>Atenção especial para {c.childName || 'você'}</span>
+                    </div>
+                    {c.interactionCue && (
+                      <h2 className="text-2xl sm:text-3xl font-bold text-[#FFF6E0] leading-tight text-balance">
+                        {c.interactionCue}
+                      </h2>
                     )}
                   </div>
 
@@ -721,8 +914,8 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
                   )}
 
                   {c.patientSpeech && (
-                    <div className="rounded-3xl bg-white text-[#182422] p-5 sm:p-7 space-y-3">
-                      <p className="text-xl sm:text-3xl font-bold leading-snug">
+                    <div className="rounded-3xl bg-white text-[#182422] p-5 space-y-3">
+                      <p className="text-xl sm:text-2xl font-bold leading-snug">
                         “{c.patientSpeech}”
                       </p>
                       <button
@@ -735,7 +928,7 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
                             label: c.specialistLabel,
                           })
                         }
-                        className="min-h-[46px] px-5 rounded-xl bg-[#0F2925] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                        className="min-h-[44px] px-5 rounded-xl bg-[#0F2925] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
                       >
                         <Volume2 className="w-4 h-4 text-[#F4C983]" />
                         <span>Ouvir de novo para {c.childName || 'o paciente'}</span>
@@ -745,39 +938,117 @@ export const TVReceiverView: React.FC<TVReceiverViewProps> = ({
                 </div>
               </section>
 
+              {/* Painel de Evolução/Regressão + Exercício para Casa + Orientação */}
               <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="rounded-3xl bg-white/10 border border-white/15 p-5 sm:p-6 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-sm font-bold text-[#F4C983]">
-                      <Sparkles className="w-4 h-4" />
-                      <span>Avaliação & Comparação</span>
-                    </span>
-                    <span className="text-xs sm:text-sm font-bold text-[#8EE0C7] inline-flex items-center gap-1.5">
-                      {c.needsRepeatSession && <RefreshCw className="w-3.5 h-3.5" />}
-                      <span>{calmLabel}</span>
-                    </span>
+                {c.progressEvaluation && (c.progressEvaluation.headline || c.progressEvaluation.careOpinion) ? (
+                  <div
+                    className={`rounded-3xl border-2 p-5 sm:p-6 space-y-2.5 ${
+                      c.progressEvaluation.trend === 'evoluindo'
+                        ? 'bg-[#103228] border-[#6EE7B7]'
+                        : c.progressEvaluation.trend === 'regredindo'
+                        ? 'bg-[#36230D] border-[#F59E0B]'
+                        : 'bg-white/10 border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#F4C983]">
+                      {c.progressEvaluation.trend === 'evoluindo' ? (
+                        <TrendingUp className="w-5 h-5 text-[#6EE7B7]" />
+                      ) : c.progressEvaluation.trend === 'regredindo' ? (
+                        <TrendingDown className="w-5 h-5 text-[#F59E0B]" />
+                      ) : (
+                        <Minus className="w-5 h-5 text-[#9ED0C7]" />
+                      )}
+                      <span>
+                        {c.progressEvaluation.trend === 'evoluindo'
+                          ? 'Opinião Clínica: EVOLUINDO'
+                          : c.progressEvaluation.trend === 'regredindo'
+                          ? 'Atenção Clínica: SINAIS DE REGRESSÃO'
+                          : c.progressEvaluation.trend === 'estavel'
+                          ? 'Opinião Clínica: ESTÁVEL'
+                          : 'Avaliação Inicial dos Cuidados'}
+                      </span>
+                    </div>
+                    {c.progressEvaluation.headline && (
+                      <p className="text-base font-bold text-white">
+                        {c.progressEvaluation.headline}
+                      </p>
+                    )}
+                    {c.progressEvaluation.careOpinion && (
+                      <p className="text-sm text-[#E5F2EF] leading-relaxed">
+                        {c.progressEvaluation.careOpinion}
+                      </p>
+                    )}
+                    {c.progressEvaluation.nextAdjustment && (
+                      <p className="text-xs sm:text-sm text-[#F4C983] font-semibold">
+                        Ajuste recomendado: {c.progressEvaluation.nextAdjustment}
+                      </p>
+                    )}
                   </div>
-                  {c.evaluationSummary && (
-                    <p className="text-sm sm:text-base text-white leading-relaxed">
-                      {c.evaluationSummary}
-                    </p>
-                  )}
-                  {c.comparisonWithPrevious && (
-                    <p className="text-xs sm:text-sm text-[#CBE2DD] leading-relaxed">
-                      <strong className="text-white">Comparado às anteriores:</strong>{' '}
-                      {c.comparisonWithPrevious}
-                    </p>
-                  )}
-                </div>
+                ) : (
+                  <div className="rounded-3xl bg-white/10 border border-white/15 p-5 sm:p-6 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-sm font-bold text-[#F4C983]">
+                        <Sparkles className="w-4 h-4" />
+                        <span>Avaliação &amp; Comparação</span>
+                      </span>
+                      <span className="text-xs sm:text-sm font-bold text-[#8EE0C7] inline-flex items-center gap-1.5">
+                        {c.needsRepeatSession && <RefreshCw className="w-3.5 h-3.5" />}
+                        <span>{calmLabel}</span>
+                      </span>
+                    </div>
+                    {c.evaluationSummary && (
+                      <p className="text-sm sm:text-base text-white leading-relaxed">
+                        {c.evaluationSummary}
+                      </p>
+                    )}
+                    {c.comparisonWithPrevious && (
+                      <p className="text-xs sm:text-sm text-[#CBE2DD] leading-relaxed">
+                        <strong className="text-white">Comparado às anteriores:</strong>{' '}
+                        {c.comparisonWithPrevious}
+                      </p>
+                    )}
+                  </div>
+                )}
 
-                <div className="rounded-3xl bg-white/10 border border-white/15 p-5 sm:p-6 space-y-2.5">
-                  <div className="text-sm font-bold text-[#9ED0C7]">
-                    Orientação para {c.caregiverName || 'o acompanhante'}
+                {c.caregiverExercise && c.caregiverExercise.title ? (
+                  <div className="rounded-3xl bg-white/10 border border-[#8EE0C7]/45 p-5 sm:p-6 space-y-2.5">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#8EE0C7]">
+                      <ClipboardList className="w-5 h-5" />
+                      <span>
+                        Exercício de Estímulo em Casa ({c.caregiverExercise.durationMinutes || 5} min)
+                      </span>
+                    </div>
+                    <div className="text-base font-bold text-white">
+                      {c.caregiverExercise.title}
+                    </div>
+                    {c.caregiverExercise.goal && (
+                      <p className="text-xs sm:text-sm text-[#CBE2DD]">
+                        Objetivo: {c.caregiverExercise.goal}
+                      </p>
+                    )}
+                    {c.caregiverExercise.stepByStep?.length > 0 && (
+                      <ol className="list-decimal pl-5 space-y-1 text-sm text-white">
+                        {c.caregiverExercise.stepByStep.map((st, idx) => (
+                          <li key={idx}>{st}</li>
+                        ))}
+                      </ol>
+                    )}
+                    {c.caregiverExercise.howToPraise && (
+                      <p className="text-xs sm:text-sm text-[#8EE0C7] font-semibold">
+                        Como elogiar: {c.caregiverExercise.howToPraise}
+                      </p>
+                    )}
                   </div>
-                  <p className="text-sm sm:text-base text-white leading-relaxed">
-                    {c.caregiverGuidance || 'Acompanhe as instruções que o profissional acabou de enviar pelo celular.'}
-                  </p>
-                </div>
+                ) : (
+                  <div className="rounded-3xl bg-white/10 border border-white/15 p-5 sm:p-6 space-y-2.5">
+                    <div className="text-sm font-bold text-[#9ED0C7]">
+                      Orientação para {c.caregiverName || 'o responsável'}
+                    </div>
+                    <p className="text-sm sm:text-base text-white leading-relaxed">
+                      {c.caregiverGuidance || 'Acompanhe as instruções que o profissional acabou de enviar pelo celular.'}
+                    </p>
+                  </div>
+                )}
               </section>
             </div>
           );
